@@ -8337,6 +8337,15 @@ dialog.ear-dlg {
   .event-chips.below .chip { flex: 1 1 auto; justify-content: center; text-align: center; }
   .event-chips.below .chip.role { flex: 0 0 auto; }
 }
+/* Tipo do evento: chip pequeno na frente da hora (só texto, não é clicável). */
+.event-what .sub .chip.kind-chip {
+  min-height: 0;
+  padding: 1px 8px;
+  margin-right: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
 .chip.kind-rehearsal {
   background: var(--ok-soft);
   color: var(--ok);

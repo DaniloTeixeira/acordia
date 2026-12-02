@@ -62,7 +62,7 @@ export function DateInput({value, onChange, id, className = "", aria, max, disab
   const maxD = max ? parse(max) : null, lastY = maxD ? maxD.getFullYear() : now.getFullYear() + 5;
   const years = Array.from({length: lastY - (now.getFullYear() - 100) + 1}, (_, i) => lastY - i);
   if(!years.includes(view.y)) years.push(view.y);
-  const months = Array.from({length: 12}, (_, i) => new Intl.DateTimeFormat(locale(), {month: "long"}).format(new Date(2000, i, 1)));
+  const months = Array.from({length: 12}, (_, i) => new Intl.DateTimeFormat(locale(), {month: "short"}).format(new Date(2000, i, 1)).replace(/\.$/, ""));
   // Domingo primeiro, como a grade do mês (monthGrid).
   const week = Array.from({length: 7}, (_, i) => new Intl.DateTimeFormat(locale(), {weekday: "narrow"}).format(new Date(2026, 2, 1 + i)));
   const order = partOrder();
