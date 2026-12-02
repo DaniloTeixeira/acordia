@@ -528,8 +528,6 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
   // Os mesmos chips em dois lugares: ao lado da data na tela larga e, no celular, numa linha própria embaixo,
   // com a largura toda do card (ao lado da data não cabem). O CSS mostra um ou outro.
   const chips = <>
-    {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip só aparece quando o evento tem nome próprio. */}
-    {e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}
     {set && <span className="chip"><Icon name="music" sm/> {set.name}</span>}
     {e.kind === "rehearsal" && myAtt?.status === "present" && <span className="chip st-here"><Icon name="check" sm/> {t("group.att.present")}</span>}
     {e.kind === "rehearsal" && myAtt?.status === "absent" && <span className="chip st-no"><Icon name="x" sm/> {t("group.att.absent")}</span>}
@@ -594,7 +592,8 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
       <span className="date-badge" ref={sq.badge}><small>{fmt({weekday: "short"}).format(d)}</small><b>{d.getDate()}</b><small>{fmt({month: "short"}).format(d)}</small></span>
       <div className="event-what" ref={sq.what}>
         <span className="event-title"><b>{eventTitle(e)}</b>{calBtn}</span>
-        <span className="sub">{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{e.place && " · " + e.place}</span>
+        {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip pequeno só aparece quando o evento tem nome próprio. */}
+        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{e.place && " · " + e.place}</span>
         <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
       </div>
       {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}
