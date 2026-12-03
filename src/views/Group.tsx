@@ -19,7 +19,7 @@ import { reduced } from "../lib/util";
 import { VoiceChip } from "../ui/VoiceChip";
 import { rangeType } from "../lib/voice";
 import { splitRoles, toggleRole, sortRoles, parseRoleSel, selString, toggleSelRole, addSelRole, toggleFav, emptySel, type RoleSel } from "../lib/roles";
-import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, uncalledStreak, UNCALLED_WARN_FROM, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
+import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
 import { useGroups, ownsGroup, loadGroups, createGroup, removeGroupPhoto, setGroupRound, addMember, setMemberAdmin, setGroupLeader, setMemberRole, removeMember,
   deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, chooseGroup, type GroupSetlist, type Member, type Group } from "../lib/groups";
 import { useUI, useData, toast, openDialog, confirmDialog, pickLeaderDialog, confirmUnsaved, useUnsaved, go, place, pushTrail } from "../state";
@@ -516,7 +516,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
   // Quem não foi escalado (como quem está em pausa) só pode marcar presença: falta não conta para ele, e o banco recusa.
   const myOut = mineRows.length === 0;
   // Quem está em pausa vê quantos ensaios faltam para voltar (só a presença conta, mesmo sem estar na escala).
-  const meMember = g.members.find(m => m.email === me), myPause = meMember ? rehearsalStanding(me, g.events, g.attendance, Date.now(), outMark(meMember), g.roster).need : 0;
+  const meMember = g.members.find(m => m.email === me), myPause = meMember ? rehearsalStanding(me, g.events, g.attendance, Date.now(), outMark(meMember)).need : 0;
   const act = (key: string, fn: () => Promise<boolean>, ok?: string) => lock(async () => { setBusy(key); const r = await fn().finally(() => setBusy("")); toast(t(r ? ok || "group.saved" : "profile.saveFail")); return r; });
   // Resposta de quem está na escala de um evento futuro: o mesmo bloco do topo da Agenda.
   // Ensaio na janela da chamada: resposta e presença são um bloco só (RehearsalReply). Depois que o ensaio começa só vale a presença.
@@ -548,7 +548,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
   };
   const callCtl = (email: string) => {
     const m = g.members.find(x => x.email === email); if(!calling || !m) return null;
-    const a = att.find(x => x.email === email), cur = a?.status || (rehearsalStanding(email, g.events, g.attendance, Date.now(), outMark(m), g.roster).out ? "paused" : "");
+    const a = att.find(x => x.email === email), cur = a?.status || (rehearsalStanding(email, g.events, g.attendance, Date.now(), outMark(m)).out ? "paused" : "");
     // Dentro da linha que abre o histórico: tocar na lista não pode abrir a janela da pessoa (o evento sobe até pelo portal).
     return <span className="call-ctl" onClick={ev => ev.stopPropagation()} onKeyDown={ev => ev.stopPropagation()}>
       {busy === "call:" + email && <Spin/>}
@@ -572,7 +572,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
     </span>;
   };
   // Quem não foi escalado fica numa seção embaixo, todos listados (com escala feita ou não), para o líder ver quem ficou de fora; só quem está em pausa some, a menos que haja escala, chamada ou presença marcada.
-  const offList = e.kind === "rehearsal" ? g.members.filter(m => isActive(m) && !roster.some(r => r.email === m.email)).sort((a, b) => byName(a.email, b.email)).map(m => ({m, sd: rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m), g.roster), here: att.some(a => a.email === m.email && a.status === "present")}))
+  const offList = e.kind === "rehearsal" ? g.members.filter(m => isActive(m) && !roster.some(r => r.email === m.email)).sort((a, b) => byName(a.email, b.email)).map(m => ({m, sd: rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m)), here: att.some(a => a.email === m.email && a.status === "present")}))
     .filter(x => x.here || roster.length > 0 || calling || !x.sd.out) : [];
   // O link do repertório fica no topo do evento, logo abaixo da data: é o que mais se abre, então precisa estar à mão.
   const linkBtn = e.setlist_url && <a className={"btn sm setlist-url " + (set ? "ghost" : "primary")} href={e.setlist_url} target="_blank" rel="noopener noreferrer"><Icon name="link" sm/> {t("group.openSetlistUrl")}</a>;
@@ -740,7 +740,7 @@ function Members({canEdit}: {canEdit: boolean}){
       <SecHead as="h3" className="people-sub-h">{t("group.listTitle")} <span className="count-chip">{filter.nq ? shown.length + "/" + g.members.length : g.members.length}</span></SecHead>
       {g.members.length > 0 && <PeopleTools idp="members" f={filter}/>}
       <ul className="people-list members" ref={filter.listRef}>{filter.nq && !shown.length && <li className="sub">{t("lib.noResults")}</li>}{shown.map(m => {
-        const rate = attendanceRate(m.email, g.events, g.attendance, Date.now(), g.roster), sd = rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m), g.roster), n = load.get(m.email) || 0, uncalled = uncalledStreak(m.email, g.events, g.attendance, Date.now(), g.roster);
+        const rate = attendanceRate(m.email, g.events, g.attendance, Date.now()), sd = rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m)), n = load.get(m.email) || 0;
         // Regra dos ensaios no lugar do "% nos ensaios" (a porcentagem fica na dica).
         const hint = t("group.ruleHint", {max: MISS_LIMIT, back: COMEBACK, p: rate.total ? Math.round(100 * rate.present / rate.total) : 0, present: rate.present, total: rate.total});
         // Tocar em qualquer parte da linha (fora dos botões, links e do painel de editar) abre os detalhes; o
@@ -760,7 +760,6 @@ function Members({canEdit}: {canEdit: boolean}){
             {sd.out ? <span className="chip st-no" title={hint}>{tn("group.standOut", sd.need)}</span>
               : sd.streak > 0 ? <StreakChip streak={sd.streak} title={hint}/>
               : sd.called > 0 && <span className="chip st-yes" title={hint}>{t("group.standOk")}</span>}
-            {uncalled >= UNCALLED_WARN_FROM && <span className="chip st-wait">{tn("group.uncalled", uncalled)}</span>}
             {n > 0 && <span className="chip accent" title={t("group.loadHint")}>{tn("group.load", n)}</span>}
             <VoiceChip {...m}/>
           </>} showEmpty={canEdit || m.email === me} busy={false} onSave={() => {}}/>
@@ -848,7 +847,7 @@ export function MemberManage({m}: {m: Member}){
   useEffect(() => { if(panel) box.current?.scrollIntoView({block: "nearest", behavior: reduced() ? "auto" : "smooth"}); }, [panel]);
   const canEdit = amGroupAdmin(), self = m.email === me, act = isActive(m), leaderNow = g.members.find(x => x.is_admin);
   const group = g.groups.find(x => x.id === g.gid);
-  const sd = rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m), g.roster);
+  const sd = rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m));
   const standing = sd.out ? <span className="chip st-no">{tn("group.standOut", sd.need)}</span>
     : sd.streak > 0 ? <StreakChip streak={sd.streak}/>
     : <span className="chip st-yes">{t("group.standOk")}</span>;
@@ -896,7 +895,7 @@ export function MemberEditInline({m, onDone}: {m: Member; onDone: () => void}){
 function QuickAttendance({email, onDone}: {email: string; onDone: () => void}){
   const g = useGroups(), [busy, setBusy] = useState("");
   const list = g.events.filter(e => e.kind === "rehearsal" && Date.now() >= new Date(e.starts_at).getTime() - 12 * 3600 * 1000)
-    .sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, 5);
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at)).slice(0, MISS_LIMIT);
   const mark = async (e: GEvent, v: Presence | "") => {
     setBusy(e.id);
     const ok = await markAttendance(e.id, email, v || null).finally(() => setBusy(""));
@@ -911,7 +910,7 @@ function QuickAttendance({email, onDone}: {email: string; onDone: () => void}){
       return <li key={e.id}><span className="quick-att-when"><b><span className="qa-long">{fmt({weekday: "short", day: "numeric", month: "short"}).format(new Date(e.starts_at))}</span><span className="qa-short">{fmt({weekday: "short", day: "2-digit", month: "2-digit"}).format(new Date(e.starts_at))}</span></b>
           <span className="sub">{timeOf(e.starts_at)}</span></span>
         <span className="quick-att-ctl">{busy === e.id && <Spin/>}<Seg className="sm" aria={t("group.attendance") + ": " + personName(email)} value={(a?.status || "") as Presence | ""} onChange={v => mark(e, v === a?.status ? "" : v)} disabled={busy === e.id}
-          options={[{v: "present", label: t("group.att.present")}, {v: "absent", label: t("group.att.absent")}, {v: "paused", label: t("group.att.paused")}]}/></span></li>; })}</ul>
+          options={[{v: "present", label: t("group.att.present")}, {v: "absent", label: t("group.att.absent")}, {v: "excused", label: t("group.att.excused")}, {v: "paused", label: t("group.att.paused")}]}/></span></li>; })}</ul>
       : <p className="sub">{t("group.attQuickNone")}</p>}
   </div>;
 }

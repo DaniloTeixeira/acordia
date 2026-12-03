@@ -184,7 +184,7 @@ function Birthdays({list, wide}: {list: {email: string; in: number; day: number;
 // também a lista de quem está nessa situação. Não dá para fechar: some sozinho quando a pessoa marca presença.
 function LastMissNotice(){
   const g = useGroups(), me = useAuth(s => s.email), leader = amGroupAdmin();
-  const stand = (m: typeof g.members[number]) => rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m), g.roster);
+  const stand = (m: typeof g.members[number]) => rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m));
   const active = g.members.filter(isActive).map(m => ({email: m.email, sd: stand(m)}));
   const last = active.filter(x => onLastMiss(x.sd)).map(x => x.email), comeback = active.filter(x => onLastComeback(x.sd)).map(x => x.email);
   const mine = last.includes(me), others = last.filter(e => e !== me);

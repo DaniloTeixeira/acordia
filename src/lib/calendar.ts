@@ -66,54 +66,37 @@ export function monthLoad(day: string, events: GEvent[], roster: RosterRow[]): M
 export const callClosed = (e: Pick<GEvent, "starts_at">, now = Date.now()) => new Date(e.starts_at).getTime() + CHECKIN_MS <= now;
 
 // Frequência nos ensaios com a chamada fechada: presente conta, falta não, justificada fica fora da conta.
-// Sem marcação nenhuma num ensaio que teve chamada, conta como falta; ensaio sem chamada nenhuma não conta.
-// Sem marcação, falta só vale para quem estava na escala do ensaio (roster); fora da escala, só se o líder marcou Falta.
+// Sem marcação nenhuma num ensaio que teve chamada, conta como falta, estando a pessoa na escala ou não (quem canta
+// ou toca precisa ir a todos os ensaios; só Mesa de som é isenta, via OutMark.exempt); ensaio sem chamada nenhuma não conta.
 // Justificada e pausa ficam fora da conta (nem falta, nem presença).
 const skipped = (status?: Presence) => status === "excused" || status === "paused";
 // Ensaio que entra na conta: com a chamada fechada ou, antes disso, em que a pessoa já tem presença marcada
 // (presença não depende de a chamada fechar; só a falta espera, porque até lá a pessoa ainda pode chegar).
 const counted = (e: GEvent, email: string, att: AttendanceRow[], now: number) =>
   e.kind === "rehearsal" && (callClosed(e, now) || new Date(e.starts_at).getTime() <= now && att.some(a => a.event_id === e.id && a.email === email && a.status === "present"));
-// Fora da escala e sem marcação nenhuma: não é falta. Se o líder marcou Presente ou Falta na chamada (para quem foi
-// escalado ou não), a marcação vale igual e entra na conta das faltas seguidas.
-const notCalled = (e: GEvent, email: string, status: Presence | undefined, roster?: RosterRow[]) =>
-  !!roster && !status && !roster.some(r => r.event_id === e.id && r.email === email);
-export function attendanceRate(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), roster?: RosterRow[]): {present: number; total: number} {
+export function attendanceRate(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now()): {present: number; total: number} {
   const past = events.filter(e => counted(e, email, att, now));
   let present = 0, total = 0;
   past.forEach(e => {
     const rows = att.filter(a => a.event_id === e.id); if(!rows.length) return;
     const mine = rows.find(a => a.email === email);
-    if(skipped(mine?.status) || notCalled(e, email, mine?.status, roster)) return;
+    if(skipped(mine?.status)) return;
     total++; if(mine?.status === "present") present++;
   });
   return {present, total};
 }
 
 // Histórico da pessoa nos ensaios com a chamada fechada, do mais recente ao mais antigo (mesmas regras de
-// attendanceRate: ensaio sem chamada ou em que ela não era chamada não entra; sem marcação vira falta).
-// withUncalled: os ensaios em que ela não estava na escala aparecem como "uncalled" (só informativo: não é
-// falta nem presença e não entra em nenhuma conta).
-export interface HistoryRow { event: GEvent; status: Presence | "uncalled" }
-export function attendanceHistory(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), roster?: RosterRow[], limit = 12, withUncalled = false): HistoryRow[] {
+// attendanceRate: ensaio sem chamada não entra; sem marcação vira falta).
+export interface HistoryRow { event: GEvent; status: Presence }
+export function attendanceHistory(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), limit = 12): HistoryRow[] {
   const out: HistoryRow[] = [];
   events.filter(e => counted(e, email, att, now)).sort((a, b) => b.starts_at.localeCompare(a.starts_at)).forEach(e => {
     if(out.length >= limit) return;
     const rows = att.filter(a => a.event_id === e.id); if(!rows.length) return;
-    const st = rows.find(a => a.email === email)?.status;
-    if(notCalled(e, email, st, roster)){ if(withUncalled) out.push({event: e, status: "uncalled"}); return; }
-    out.push({event: e, status: st || "absent"});
+    out.push({event: e, status: rows.find(a => a.email === email)?.status || "absent"});
   });
   return out;
-}
-
-// Quantos ensaios seguidos (do mais recente para trás, com chamada fechada) a pessoa ficou fora da escala.
-// Zera assim que ela é escalada de novo (ou aparece em qualquer marcação). Só informativo, sem efeito na pausa.
-export const UNCALLED_WARN_FROM = 3;
-export function uncalledStreak(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), roster?: RosterRow[]): number {
-  const h = attendanceHistory(email, events, att, now, roster, Infinity, true);
-  const i = h.findIndex(x => x.status !== "uncalled");
-  return i < 0 ? h.length : i;
 }
 
 // Regra da equipe: quem falta a 8 ensaios seguidos fica em pausa até participar de 4 ensaios.
@@ -146,7 +129,7 @@ export function comebackProgress(sd: Pick<Standing, "need" | "marked">, mark?: O
   const total = Math.max(sd.need, sd.marked && mark ? mark.need : COMEBACK), done = total - sd.need;
   return {done, total, pct: Math.round(100 * done / total)};
 }
-export function rehearsalStanding(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), mark?: OutMark | null, roster?: RosterRow[]): Standing {
+export function rehearsalStanding(email: string, events: GEvent[], att: AttendanceRow[], now = Date.now(), mark?: OutMark | null): Standing {
   const past = events.filter(e => counted(e, email, att, now))
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const s: Standing = {out: false, streak: 0, need: 0, called: 0};
@@ -158,7 +141,7 @@ export function rehearsalStanding(email: string, events: GEvent[], att: Attendan
     if(pending && e.starts_at >= mark!.since) applyMark();
     const rows = att.filter(a => a.event_id === e.id); if(!rows.length) return;
     const st = rows.find(a => a.email === email)?.status;
-    if(skipped(st) || notCalled(e, email, st, roster)) return;
+    if(skipped(st)) return;
     s.called++;
     if(st === "present"){
       if(s.out){ s.need--; if(!s.need) s.out = false; }

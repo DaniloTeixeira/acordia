@@ -64,7 +64,7 @@ export function EventDialog({id, day}: DialogProps["event"]){
     sub: [m.role ? sortRoles(splitRoles(m.role)).join(", ") : "", (load.get(m.email) || 0) ? tn("group.load", load.get(m.email)!) : ""].filter(Boolean).join(" · ") || undefined}))];
   const free = g.members.filter(m => isActive(m) && !roster.some(r => r.email === m.email));
   // Quem está em pausa (ou só tem Mesa de som, em qualquer evento) não é convocado: fica de fora do "Escalar todos" (o líder ainda pode escalar à mão).
-  const callable = free.filter(m => !soundOnly(m.role || "") && !rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m), g.roster).out);
+  const callable = free.filter(m => !soundOnly(m.role || "") && !rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m)).out);
   // Datas do evento (com a repetição semanal), que dão o prazo do convidado.
   const guestDates = () => starts ? (id ? [starts] : weekly(starts, +weeks)).map(d => d.toISOString()) : [];
   const save = async () => {
@@ -132,7 +132,7 @@ export function EventDialog({id, day}: DialogProps["event"]){
           {roster.map((r, i) => {
           const warns = r.email ? warningsFor(r.email, probe, {events: g.events, roster: g.roster, unavail: g.unavail}, eventTitle) : [];
           // Culto: quem está fora pela regra dos ensaios ganha um aviso (o líder ainda decide).
-          const sd = r.email && kind === "service" ? rehearsalStanding(r.email, g.events, g.attendance, Date.now(), outMark(g.members.find(m => m.email === r.email)), g.roster) : null;
+          const sd = r.email && kind === "service" ? rehearsalStanding(r.email, g.events, g.attendance, Date.now(), outMark(g.members.find(m => m.email === r.email))) : null;
           const upd = (p: Partial<Row>) => { setRoster(rs => byName(rs.map((x, k) => k === i ? {...x, ...p} : x))); };
           // Quem já está em outra linha não aparece de novo na lista de pessoas.
           const opts = memberOpts.filter(o => !o.value || o.value === r.email || !roster.some(x => x.email === o.value));
