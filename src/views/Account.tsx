@@ -472,9 +472,9 @@ function useMyGroup(){
 function MyAttendance(){
   const {g, me, ok} = useMyGroup();
   if(!ok) return null;
-  const rate = attendanceRate(me, g.events, g.attendance, Date.now(), g.roster), sd = rehearsalStanding(me, g.events, g.attendance, Date.now(), outMark(g.members.find(x => x.email === me)), g.roster);
+  const rate = attendanceRate(me, g.events, g.attendance, Date.now()), sd = rehearsalStanding(me, g.events, g.attendance, Date.now(), outMark(g.members.find(x => x.email === me)));
   // Os últimos ensaios do mais antigo ao mais novo (o mais recente fica na ponta direita).
-  const hist = attendanceHistory(me, g.events, g.attendance, Date.now(), g.roster, 8).reverse();
+  const hist = attendanceHistory(me, g.events, g.attendance, Date.now(), 8).reverse();
   return <Sec id="profile-att" className="profile-att" title={t("profile.attendance")}>
     {rate.total ? <AttStat rate={rate} sd={sd} mark={outMark(g.members.find(x => x.email === me))}/> : <span className="sub">{t("profile.attNone")}</span>}
     {hist.length > 0 && <div className="att-dots-row">

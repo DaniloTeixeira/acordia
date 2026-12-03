@@ -1,7 +1,7 @@
 // Rode com: npm test
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { onLastMiss, onLastComeback, monthGrid, weekly, warningsFor, monthLoad, attendanceRate, attendanceHistory, uncalledStreak, rehearsalStanding, canCheckIn, pendingCheckIn, waNumber, waLink, fmtPhone, maskPhone, capFirst, toICS, splitEvents, dayKey, upcomingBirthdays, birthdayNotice, birthdayKey, rosterByPerson, needsCover, pendingReplies, streakLevel, comebackProgress, soundOnly, type GEvent, type RosterRow, onRoster } from "../src/lib/calendar";
+import { onLastMiss, onLastComeback, monthGrid, weekly, warningsFor, monthLoad, attendanceRate, attendanceHistory, rehearsalStanding, canCheckIn, pendingCheckIn, waNumber, waLink, fmtPhone, maskPhone, capFirst, toICS, splitEvents, dayKey, upcomingBirthdays, birthdayNotice, birthdayKey, rosterByPerson, needsCover, pendingReplies, streakLevel, comebackProgress, soundOnly, type GEvent, type RosterRow, onRoster } from "../src/lib/calendar";
 
 const ev = (id: string, starts: Date, kind: GEvent["kind"] = "service"): GEvent =>
   ({id, group_id: "g", kind, title: id, starts_at: starts.toISOString(), call_at: null, place: "", notes: "", setlist_id: null});
@@ -115,14 +115,11 @@ test("chamada aberta: pendente até 12 h depois; depois vira falta", () => {
   const hereNow = {...other, email: "x"}, markOut = {since: "", need: 2};
   assert.equal(rehearsalStanding("x", [e], [hereNow], at + 3600e3, markOut).need, 1);
   assert.deepEqual(attendanceRate("x", [e], [hereNow], at + 3600e3), {present: 1, total: 1});
-  // Falta só conta para quem estava na escala; quem não estava fica fora da conta (mas a presença vale).
-  const scaled = [{event_id: "e", email: "x", role: "", status: "yes" as const, reason: ""}], end = at + 12 * 3600e3;
-  assert.deepEqual(attendanceRate("x", [e], [other], end, []), {present: 0, total: 0});
-  assert.equal(rehearsalStanding("x", [e], [other], end, null, []).streak, 0);
-  assert.deepEqual(attendanceRate("x", [e], [other], end, scaled), {present: 0, total: 1});
-  assert.equal(rehearsalStanding("x", [e], [other], end, null, scaled).streak, 1);
-  const here = {...other, email: "x"};
-  assert.deepEqual(attendanceRate("x", [e], [here], end, []), {present: 1, total: 1});
+  // Falta conta para todos, estando na escala ou não (sem marcação, o ensaio com chamada fechada é falta).
+  const end = at + 12 * 3600e3;
+  assert.deepEqual(attendanceRate("x", [e], [other], end), {present: 0, total: 1});
+  assert.equal(rehearsalStanding("x", [e], [other], end).streak, 1);
+  assert.deepEqual(attendanceRate("x", [e], [{...other, email: "x"}], end), {present: 1, total: 1});
 });
 
 test("WhatsApp: número com o país e mensagem no link", () => {
@@ -237,7 +234,7 @@ test("comebackProgress: quanto falta para sair da pausa, contra o total pedido",
   assert.deepEqual(comebackProgress({need: 3, marked: true}, {since: "", need: 6}), {done: 3, total: 6, pct: 50});
 });
 
-test("histórico: ensaios com chamada fechada, do mais recente ao mais antigo; sem marcação é falta; fora da escala não entra", () => {
+test("histórico: ensaios com chamada fechada, do mais recente ao mais antigo; sem marcação é falta", () => {
   const at = (d: number) => new Date(2026, 8, d, 19);
   const a = ev("a", at(1), "rehearsal"), b = ev("b", at(8), "rehearsal"), c = ev("c", at(15), "rehearsal"), d = ev("d", at(22), "rehearsal"), s = ev("s", at(10));
   const att = [
@@ -247,33 +244,17 @@ test("histórico: ensaios com chamada fechada, do mais recente ao mais antigo; s
   const now = at(30).getTime();
   const rows = attendanceHistory("x", [a, b, c, d, s], att, now);
   assert.deepEqual(rows.map(h => [h.event.id, h.status]), [["d", "absent"], ["c", "excused"], ["b", "absent"], ["a", "present"]]);
-  assert.deepEqual(attendanceHistory("x", [a, b, c, d], att, now, [r("a", "x"), r("c", "x")]).map(h => h.event.id), ["c", "a"]);
-  assert.equal(attendanceHistory("x", [a, b, c, d], att, now, undefined, 2).length, 2);
-  // Com withUncalled, o ensaio fora da escala aparece como "uncalled" (só informativo).
-  const rows2 = attendanceHistory("x", [a, b, c, d], att, now, [r("a", "x"), r("c", "x")], 12, true);
-  assert.deepEqual(rows2.map(h => [h.event.id, h.status]), [["d", "uncalled"], ["c", "excused"], ["b", "uncalled"], ["a", "present"]]);
+  assert.equal(attendanceHistory("x", [a, b, c, d], att, now, 2).length, 2);
 });
 
-test("sem escala seguidos: conta do ensaio mais recente para trás e zera ao ser escalado", () => {
-  const at = (d: number) => new Date(2026, 8, d, 19);
-  const evs = [1, 8, 15, 22].map(d => ev("e" + d, at(d), "rehearsal"));
-  const att = evs.map(e => ({event_id: e.id, email: "y", status: "present" as const, by_admin: false}));
-  const now = at(30).getTime();
-  assert.equal(uncalledStreak("x", evs, att, now, [r("e1", "x")]), 3);
-  assert.equal(uncalledStreak("x", evs, att, now, [r("e1", "x"), r("e15", "x")]), 1);
-  assert.equal(uncalledStreak("x", evs, att, now, [r("e22", "x")]), 0);
-  assert.equal(uncalledStreak("x", evs, att, now), 0);
-});
-
-test("fora da escala: Falta marcada pelo líder conta nas faltas seguidas; sem marcação não", () => {
+test("8 ensaios seguidos sem marcação, mesmo sem ser escalado nem poder justificar, já entram em pausa", () => {
   const evs = Array.from({length: 8}, (_, i) => ev("e" + i, new Date(2026, 0, 1 + i * 7, 19), "rehearsal"));
   const now = new Date(2026, 5, 1).getTime();
   const att = evs.map(e => ({event_id: e.id, email: "y", status: "present" as const, by_admin: false}));
-  const rost = [r("e0", "y")]; // x nunca foi escalado
-  assert.equal(rehearsalStanding("x", evs, att, now, null, rost).out, false);
-  const miss = evs.map(e => ({event_id: e.id, email: "x", status: "absent" as const, by_admin: true}));
-  const sd = rehearsalStanding("x", evs, [...att, ...miss], now, null, rost);
+  const sd = rehearsalStanding("x", evs, att, now);
   assert.equal(sd.out, true); assert.equal(sd.need, 4);
+  // Mesa de som segue isenta.
+  assert.equal(rehearsalStanding("x", evs, att, now, {since: "", need: 0, exempt: true}).out, false);
 });
 
 test("onRoster: está escalado em qualquer função, só neste evento", () => {
