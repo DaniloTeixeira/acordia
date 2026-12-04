@@ -19,6 +19,8 @@ import { MemberDialog } from "./MemberDialog";
 import { GroupDialog, NewGroupDialog } from "./GroupDialog";
 import { LearnDialog } from "./LearnDialog";
 import { LinkSongsDialog } from "./LinkSongsDialog";
+import { useGroups, chooseGroup } from "../lib/groups";
+import { GroupMark } from "../views/Group";
 
 const { data } = store;
 const songsN = (n: number) => tn("song", n);
@@ -41,6 +43,7 @@ export function Dialogs(){
     {d.member && <MemberDialog {...d.member}/>}
     {d.eventDetail && <EventDetailDialog {...d.eventDetail}/>}
     {d.group && <GroupDialog/>}
+    {d.groupSwitch && <GroupSwitchDialog/>}
     {d.newGroup && <NewGroupDialog/>}
     {d.learn && <LearnDialog {...d.learn}/>}
     {d.linkSongs && <LinkSongsDialog/>}
@@ -178,6 +181,24 @@ function LeaderDialog({group, current, options, allowNone, mine, resolve}: Dialo
       </div>
       <Foot><button className="btn ghost" value="cancel">{t("common.cancel")}</button>
         <button className="btn primary" value="ok" id="leader-ok" disabled={!opts.length}>{t("group.passLead")}</button></Foot>
+    </form>
+  </Dialog>;
+}
+
+// ---------- trocar de grupo ----------
+// Tocar num grupo troca e fecha; a escolha vale também para Agenda e Membros. O atual vem marcado.
+function GroupSwitchDialog(){
+  const g = useGroups();
+  return <Dialog name="groupSwitch" id="dlg-group-switch" className="group-switch-dlg" labelledBy="group-switch-h">
+    <form method="dialog" className="dlg">
+      <DialogHead id="group-switch-h" title={t("group.switch")} closeLabel={t("common.close")}/>
+      <div className="dlg-body">
+        <ul className="group-switch-list">{g.groups.map(x => {
+          const cur = x.id === g.gid;
+          return <li key={x.id}><button value="ok" className="group-switch-item" aria-current={cur || undefined} onClick={() => { if(!cur) chooseGroup(x.id); }}>
+            <GroupMark group={x}/><span className="name">{x.name}</span>{cur && <Icon name="check" sm/>}</button></li>;
+        })}</ul>
+      </div>
     </form>
   </Dialog>;
 }

@@ -7087,9 +7087,9 @@ dialog.ear-dlg {
   min-width: 0;
 }
 .group-title .group-mark {
-  width: 52px;
-  height: 52px;
-  font-size: 1.1rem;
+  width: 64px;
+  height: 64px;
+  font-size: 1.3rem;
 }
 .profile-grid {
   display: grid;
@@ -7957,16 +7957,73 @@ dialog.ear-dlg {
   margin-bottom: 2px;
 }
 /* Lápis de editar o grupo, logo depois do nome. */
-.group-edit-btn {
-  margin-left: 8px;
-  vertical-align: middle;
+.group-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
 }
-/* Trocar de grupo (só com mais de um): botão compacto logo abaixo do nome, sem passar da largura do celular. */
-.group-title .select-btn.group-switch {
-  width: auto;
+.group-edit-btn {
+  flex-shrink: 0;
+}
+/* Trocar de grupo (só com mais de um): o próprio nome é o botão, com a seta ao lado; abre a folha com a lista. */
+.group-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
-  min-height: 40px;
-  margin: 6px 0 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  @include hover-tint;
+}
+.group-name-btn > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.group-name-btn .i {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.group-switch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.group-switch-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-md, 12px);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  @include hover-row;
+}
+.group-switch-item .name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.group-switch-item[aria-current] {
+  background: var(--surface-2);
+}
+.group-switch-item[aria-current] .i {
+  color: var(--accent);
 }
 .group-new {
   width: min(100%, 460px);
