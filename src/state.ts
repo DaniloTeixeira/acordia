@@ -43,6 +43,8 @@ export interface DialogProps {
   member: {email: string; eventId?: string; person?: {name: string; phone: string; birthday: string | null; photo: string}; manage?: {row: Allowed; onChanged: () => void; noGroup?: boolean}};
   // Editar o grupo aberto (foto, nome, excluir) e criar outro grupo.
   group: Record<string, never>;
+  // Trocar de grupo: lista com a marca e o nome de cada um (folha embaixo no celular).
+  groupSwitch: Record<string, never>;
   newGroup: Record<string, never>;
   // Sugerir uma música para a lista Para aprender do grupo (id null) ou editar uma sugestão.
   learn: {id: string | null};

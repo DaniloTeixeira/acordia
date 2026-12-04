@@ -144,7 +144,7 @@ O app só abre depois de entrar (ver [Conta e nuvem](#conta-e-nuvem-supabase)).
 - [ ] Atalhos: setas / PageDown / espaço avançam e voltam, + e − mudam a fonte, Esc sai.
 
 ### Músicas e repertórios do grupo
-Tudo é do grupo, nas abas **Repertórios**, **Músicas**, **Medleys** e **Aprender** da Biblioteca (quem está em mais de um grupo troca de grupo por um seletor logo abaixo do nome, no topo da Biblioteca, da Agenda e de Membros): todos os membros veem e baixam para o aparelho
+Tudo é do grupo, nas abas **Repertórios**, **Músicas**, **Medleys** e **Aprender** da Biblioteca (quem está em mais de um grupo troca de grupo tocando no nome do grupo, no topo da Biblioteca, da Agenda e de Membros: abre uma lista, folha embaixo no celular): todos os membros veem e baixam para o aparelho
 (abre sem internet); só quem lidera o grupo e os admins do app criam, editam e excluem (ou qualquer membro, se o líder ligar
 "Todos podem editar"). Quem só lê abre o repertório direto na folha, sem Editar, e não vê os botões de mudar; na aba Aprender
 qualquer membro sugere.
@@ -180,7 +180,7 @@ qualquer membro sugere.
 - [ ] "Abrir no YouTube". Link que não é do YouTube abre numa aba nova.
 
 ### Grupo
-Abre pelo Início (cartão do grupo ou de uma escala). Qualquer pessoa cria o próprio grupo (e vira o líder dele, só os membros o veem; quem criou também o exclui); o líder pode ligar **"Todos podem editar"** (lápis ao lado do nome do grupo): qualquer membro passa a criar e editar repertórios, agenda, escala e membros; só o líder liga/desliga isso, passa a liderança, exclui o grupo e troca a foto; quem lidera um grupo inclui os membros pelo e-mail (o que
+Abre pelo Início (cartão do grupo ou de uma escala). Qualquer pessoa cria o próprio grupo (e vira o líder dele, só os membros o veem; quem criou também o exclui); o líder pode ligar **"Todos podem editar"** (lápis na linha de "N membros"): qualquer membro passa a criar e editar repertórios, agenda, escala e membros; só o líder liga/desliga isso, passa a liderança, exclui o grupo e troca a foto; quem lidera um grupo inclui os membros pelo e-mail (o que
 também libera o acesso ao app para eles).
 - [ ] **Agenda**:
   - calendário do mês com cultos e ensaios, os dias em que a pessoa está escalada e os dias em que não pode; no celular ele começa fechado e o título mostra o mês e quantos eventos tem ("Novembro · 3 eventos");

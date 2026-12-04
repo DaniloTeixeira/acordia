@@ -21,7 +21,7 @@ import { rangeType } from "../lib/voice";
 import { splitRoles, toggleRole, sortRoles, parseRoleSel, selString, toggleSelRole, addSelRole, toggleFav, emptySel, type RoleSel } from "../lib/roles";
 import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
 import { useGroups, ownsGroup, loadGroups, createGroup, removeGroupPhoto, setGroupRound, addMember, setMemberAdmin, setGroupLeader, setMemberRole, removeMember,
-  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, chooseGroup, type GroupSetlist, type Member, type Group } from "../lib/groups";
+  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, type GroupSetlist, type Member, type Group } from "../lib/groups";
 import { useUI, useData, toast, openDialog, confirmDialog, pickLeaderDialog, confirmUnsaved, useUnsaved, go, place, pushTrail } from "../state";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
@@ -198,6 +198,8 @@ export function Group(){
   const g = useGroups();
   const group = g.groups.find(x => x.id === g.gid);
   const canEdit = !!group && amGroupAdmin();
+  // O nome vira seletor só com mais de um grupo.
+  const canSwitch = g.groups.length > 1;
   // Números das abas da Biblioteca (quem só lê não conta o repertório vazio que o app cria sozinho no aparelho).
   const meds = [...data.medleys.values()].filter(m => !store.isBlank(m) && (canEdit || !isAutoSetlist(m)));
   const libCount = {songs: [...data.songs.values()].filter(s => s.title).length, setlists: meds.filter(m => !isMedley(m)).length, medleys: meds.filter(isMedley).length, learn: g.learn.length};
@@ -210,12 +212,13 @@ export function Group(){
     <BackLink id="group-back" fallback={tab === "members" ? "more" : "home"}/>
     <div className="view-head"><div>
     <div className="group-title">{group && (ownsGroup(group) ? <GroupPhotoButton group={group}/> : <GroupMark group={group}/>)}
-      <div>{group && <span className="group-kicker">{t(tab === "members" ? "group.membersTab" : tab === "agenda" ? "group.agenda" : "lib.title")}</span>}<h1 id="group-h">{group ? group.name : t("group.title")}{canEdit && <button type="button" className="icon-btn sm group-edit-btn" id="group-edit"
-        aria-label={t("group.edit")} title={t("group.edit")} onClick={() => openDialog("group", {})}><Icon name="edit" sm/></button>}</h1>
-        {/* Com mais de um grupo, trocar sem sair da tela (a escolha vale também para Agenda e Membros). */}
-        {g.groups.length > 1 && <Select id="group-switch" className="group-switch" aria={t("group.switch")} value={g.gid} disabled={g.loading}
-          options={g.groups.map(x => ({value: x.id, label: x.name}))} onChange={v => chooseGroup(v)}/>}
-        <p className="sub">{sub}</p></div></div></div>
+      <div>{group && <span className="group-kicker">{t(tab === "members" ? "group.membersTab" : tab === "agenda" ? "group.agenda" : "lib.title")}</span>}<h1 id="group-h">{group && canSwitch
+          // Com mais de um grupo, o nome é o seletor: tocar abre a lista (folha embaixo no celular).
+          ? <button type="button" className="group-name-btn" id="group-switch" aria-haspopup="dialog" aria-label={t("group.switch") + ": " + group.name} disabled={g.loading} onClick={() => openDialog("groupSwitch", {})}><span>{group.name}</span><Icon name="down" sm/></button>
+          : group ? group.name : t("group.title")}</h1>
+        {/* O lápis fica na linha de "N membros", para não cair sozinho numa linha quando o nome é longo. */}
+        <p className="sub group-sub"><span>{sub}</span>{canEdit && <button type="button" className="icon-btn sm group-edit-btn" id="group-edit"
+        aria-label={t("group.edit")} title={t("group.edit")} onClick={() => openDialog("group", {})}><Icon name="edit" sm/></button>}</p></div></div></div>
     {actions && <div className="actions">{actions}</div>}</div></>;
   if(!group) return <section className="view" id="view-group" data-view="group" aria-labelledby="group-h">
     {head(t("group.sub"))}
