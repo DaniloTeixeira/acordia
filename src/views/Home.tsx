@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import * as store from "../lib/store";
 import { t, tn, locale } from "../lib/i18n";
 import { useAuth } from "../lib/cloud";
-import { dayKey, eventDay, splitEvents, upcomingBirthdays, birthdayNotice, birthdayKey, needsCover, capFirst, pendingReplies, rehearsalStanding, onLastMiss, onLastComeback, type GEvent } from "../lib/calendar";
+import { dayKey, eventDay, splitEvents, STAY_MS, upcomingBirthdays, birthdayNotice, birthdayKey, needsCover, capFirst, pendingReplies, rehearsalStanding, onLastMiss, onLastComeback, type GEvent } from "../lib/calendar";
 import { useGroups, personName, amGroupAdmin, setMyAttendance, outMark, isActive, type GroupSetlist } from "../lib/groups";
 import { useData, openDialog, toast } from "../state";
 import { openGroupSetlist } from "./Group";
@@ -28,8 +28,8 @@ export function Home(){
   const g = useGroups(), me = useAuth(s => s.email), profile = useAuth(s => s.profile), admin = useAuth(s => s.admin);
   const group = g.groups.find(x => x.id === g.gid);
   const {upcoming} = splitEvents(g.events);
-  // Ensaio que já começou não é "próximo compromisso": se falta marcar, vira o card "Você foi ao ensaio?"; senão some daqui.
-  const check = pendingRehearsal(me), started = (e: GEvent) => e.kind === "rehearsal" && new Date(e.starts_at).getTime() <= Date.now();
+  // Ensaio só deixa de ser "próximo compromisso" 2 h depois do início (STAY_MS); aí, se falta marcar, vira o card "Você foi ao ensaio?"; senão some daqui.
+  const check = pendingRehearsal(me), started = (e: GEvent) => e.kind === "rehearsal" && new Date(e.starts_at).getTime() + STAY_MS <= Date.now();
   const mine = upcoming.filter(e => !started(e) && g.roster.some(r => r.event_id === e.id && r.email === me));
   const leader = amGroupAdmin();
   const rosterOf = (e: GEvent) => g.roster.filter(r => r.event_id === e.id);
@@ -232,7 +232,7 @@ function BirthdayNotice(){
 function pendingRehearsal(me: string): GEvent | undefined {
   // Também depois de fechada a chamada (a Agenda ainda deixa marcar), até 7 dias depois do ensaio.
   const g = useGroups.getState(), now = Date.now(), WEEK = 7 * 24 * 3600 * 1000;
-  return [...g.events].filter(x => x.kind === "rehearsal" && new Date(x.starts_at).getTime() <= now && now - new Date(x.starts_at).getTime() < WEEK
+  return [...g.events].filter(x => x.kind === "rehearsal" && new Date(x.starts_at).getTime() + STAY_MS <= now && now - new Date(x.starts_at).getTime() < WEEK
     && g.roster.some(r => r.event_id === x.id && r.email === me) && !g.attendance.some(a => a.event_id === x.id && a.email === me))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at))[0];
 }
