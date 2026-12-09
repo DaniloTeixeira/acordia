@@ -3,6 +3,7 @@
 // Os dados vêm de lib/groups (nuvem) e as regras sem rede de lib/calendar.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGuest, guestDay } from "../lib/guests";
+import { rsvpTotals, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
 import { t, tn, locale } from "../lib/i18n";
 import * as store from "../lib/store";
 import { useAuth, validEmail, listAllowed, initials, setPersonInfo, setAllowedInfo, type Allowed } from "../lib/cloud";
@@ -21,7 +22,7 @@ import { rangeType } from "../lib/voice";
 import { splitRoles, toggleRole, sortRoles, parseRoleSel, selString, toggleSelRole, addSelRole, toggleFav, emptySel, type RoleSel } from "../lib/roles";
 import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
 import { useGroups, ownsGroup, loadGroups, createGroup, removeGroupPhoto, setGroupRound, addMember, setMemberAdmin, setGroupLeader, setMemberRole, removeMember,
-  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, type GroupSetlist, type Member, type Group } from "../lib/groups";
+  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, setRsvp, clearRsvp, type GroupSetlist, type Member, type Group } from "../lib/groups";
 import { useUI, useData, toast, openDialog, confirmDialog, pickLeaderDialog, confirmUnsaved, useUnsaved, go, place, pushTrail } from "../state";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
@@ -302,7 +303,7 @@ function Agenda({canEdit}: {canEdit: boolean}){
         </button>;
       })}
     </div>
-    <div className="cal-legend"><span><i className="service"/>{t("group.kind.service")}</span><span><i className="rehearsal"/>{t("group.kind.rehearsal")}</span><span><i className="off"/>{t("group.unavailable")}</span></div>
+    <div className="cal-legend"><span><i className="service"/>{t("group.kind.service")}</span><span><i className="rehearsal"/>{t("group.kind.rehearsal")}</span><span><i className="party"/>{t("group.kind.party")}</span><span><i className="off"/>{t("group.unavailable")}</span></div>
   </>;
   return <div className="agenda">
     {/* Próximos e Anteriores no topo da página, como as abas da Biblioteca. Anteriores não tem calendário: tem busca e filtro por mês. */}
@@ -605,6 +606,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
     <span className="event-chips below">{chips}</span>
     </div></div>
     <div className="event-more">
+      {e.kind === "party" && <PartyRsvp e={e} open={!isPast} canEdit={canEdit} act={act}/>}
       {/* A resposta vem antes da escala: quem abre o evento responde primeiro e depois confere quem vai. */}
       {/* Ensaio que já passou e ainda sem marcação: a pergunta "você estava?" sobe para logo abaixo do cabeçalho (antes ficava no fim do card e ninguém achava). */}
       {(reply || (e.kind === "rehearsal" && canCheckIn(e))) && <div className={"event-sec" + (e.kind === "rehearsal" && canCheckIn(e) && pastNow && !myMark ? " reply-first" : "")}><SecHead as="h3" className="people-sub-h">{t("group.myReply")}</SecHead><div className="event-actions">
@@ -633,10 +635,10 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
       {mineRows.length > 0 && d.getTime() > Date.now() && <MyRoles e={e} act={act}/>}
       {/* Cada pessoa: nome e situação em cima, as funções neste evento como chips embaixo. */}
       {/* Ensaio é de todos: quem não foi escalado também aparece (sem resposta a dar), com o selo "Não escalado" (ou "Em pausa"). */}
-      <div className="event-sec"><SecHead as="h3" className="people-sub-h">{t("group.roster")}{calling && <> <span className="sub">{t("group.attCount", {n: att.filter(a => a.status === "present").length, total: called.length})}</span></>}</SecHead>
+      {e.kind !== "party" && <div className="event-sec"><SecHead as="h3" className="people-sub-h">{t("group.roster")}{calling && <> <span className="sub">{t("group.attCount", {n: att.filter(a => a.status === "present").length, total: called.length})}</span></>}</SecHead>
       {calling && pending.size > 0 && <div className="att-pending">
         <span className="sub">{t("group.pendingHint", {until})}</span>
-        <a className="btn sm soft" href={waLink(waText(e, {names: [...pending].map(personName)}))} target="_blank" rel="noopener"><Icon name="chat" sm/> {t("group.waAll")}</a>
+        <a className="btn sm wa" href={waLink(waText(e, {names: [...pending].map(personName)}))} target="_blank" rel="noopener"><Icon name="whatsapp" sm/> {t("group.waAll")}</a>
       </div>}
       {e.kind === "rehearsal" && g.members.length ? (() => {
         const head = <li key="head" className="quick-att-head"><span className="quick-att-when">{sortHead("name", t("people.colPerson"))}</span><span className="quick-att-ctl">{sortHead("status", t("group.respCol"))}</span><span className="quick-att-go" aria-hidden="true"/></li>;
@@ -665,7 +667,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
         {r.reason && <span className="roster-reason">“{r.reason}”</span>}{r.cover && <span className="roster-reason">{t("group.coveredBy", {name: personName(r.cover)})}</span>}</li>)}</ul>
         : <p className="sub">{t("group.noRoster")}</p>}
       {/* Quem não foi escalado não tem resposta a dar: avisa o porquê, senão parece que os botões sumiram. */}
-      {e.kind === "rehearsal" && !isPast && mineRows.length === 0 && g.members.some(m => m.email === me && isActive(m)) && <div className="not-scaled" role="note"><span className="chip st-pending"><span><b>{t("group.notScaled")}.</b> {t("group.notScaledWhy")}{myPause > 0 && <> {tn("group.pauseBack", myPause)}</>}</span></span></div>}</div>
+      {e.kind === "rehearsal" && !isPast && mineRows.length === 0 && g.members.some(m => m.email === me && isActive(m)) && <div className="not-scaled" role="note"><span className="chip st-pending"><span><b>{t("group.notScaled")}.</b> {t("group.notScaledWhy")}{myPause > 0 && <> {tn("group.pauseBack", myPause)}</>}</span></span></div>}</div>}
       {e.notes && <div className="event-sec"><SecHead as="h3" className="people-sub-h">{t("group.notes")}</SecHead><p className="event-notes">{e.notes}</p></div>}
       {set && <div className="event-foot">
         {set && <button className="btn ghost sm" onClick={() => openGroupSetlist(set)}><Icon name="music" sm/> {t("group.openSetlist")}</button>}
@@ -673,6 +675,85 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
       </div>}
     </div>
   </li>;
+}
+
+// Confraternização: cada um diz se vai e quem leva (nome dos acompanhantes, que pode ficar em branco); o card soma tudo.
+// O líder marca por qualquer membro e avisa o grupo no WhatsApp. Toda mudança grava na hora, com spinner e aviso.
+type RsvpSave = (key: string, who: string, going: boolean, names: string[]) => Promise<unknown>;
+function RsvpEditor({who, row, cap, busy, save, clear, hint}: {hint?: string; who: string; row?: RsvpRow; cap: number; busy: string; save: RsvpSave; clear?: () => void}){
+  const server = namesOf(row), key = JSON.stringify(server), [names, setNames] = useState(server);
+  // Linha nova é só rascunho na tela: o acompanhante só vai para o grupo quando tem nome. Ao chegar a resposta salva, os rascunhos continuam.
+  useEffect(() => setNames(prev => [...server, ...prev.filter(n => !n.trim()).map(() => "")]), [key, row?.going]);
+  // Linha recém-criada recebe o foco (e no celular abre o teclado) sem a pessoa precisar tocar nela.
+  const focusAt = useRef(-1), [removing, setRemoving] = useState(-1);
+  const saved = (ns: string[]) => JSON.stringify(cleanNames(ns)) === JSON.stringify(server);
+  const going = !!row?.going, no = !!row && !row.going, k = (s: string) => s + who;
+  return <div className="party-edit">
+    <div className="party-bar">{(hint || (clear && row)) && <span className="sub">{hint}{clear && row && <>{hint && " · "}<button type="button" className="link-btn" disabled={busy !== ""} onClick={clear}>{t("party.clear")}</button></>}</span>}<div className="reply-btns">
+      <button type="button" className={"btn sm reply-yes" + (going ? " on" : "")} aria-pressed={going} aria-busy={busy === k("yes")} disabled={busy !== ""} onClick={() => !going && save(k("yes"), who, true, [])}>{busy === k("yes") ? <Spin/> : <Icon name="check" sm/>} {t("party.go")}</button>
+      <button type="button" className={"btn sm reply-no" + (no ? " on" : "")} aria-pressed={no} aria-busy={busy === k("no")} disabled={busy !== ""} onClick={() => !no && save(k("no"), who, false, [])}>{busy === k("no") ? <Spin/> : <Icon name="x" sm/>} {t("party.notGo")}</button>
+    </div></div>
+    {going && <div className="party-guests">
+      <div className="party-bar"><span className={"sub" + (saved(names) ? "" : " warn-text")} role="status">{!saved(names) ? t("party.unsaved") : cap >= EXTRAS_MAX ? t("party.extrasHelp") : t("party.extrasCap", {n: cap})}</span>
+        <div className="party-btns">
+          <button type="button" className="btn soft sm" disabled={busy !== "" || names.length >= cap} onClick={() => { focusAt.current = names.length; setNames([...names, ""]); }}><Icon name="plus" sm/> {t("party.addGuest")}</button>
+          {!saved(names) && <button type="button" className="btn primary sm" aria-busy={busy === k("saveg")} disabled={busy !== ""} onClick={() => save(k("saveg"), who, true, names)}>{busy === k("saveg") && <Spin/>}{t("common.save")}</button>}
+        </div></div>
+      <div className="party-guest-list">{names.map((n, i) => <div className={"party-guest" + (removing === i ? " removing" : "")} key={i}>
+        <input className="input" maxLength={40} ref={el => { if(el && focusAt.current === i){ focusAt.current = -1; el.focus(); } }} placeholder={t("party.guestName", {n: i + 1})} aria-label={t("party.guestName", {n: i + 1})} aria-busy={busy === k("name" + i)} value={n} disabled={busy !== "" && busy !== k("name" + i)}
+          onChange={ev => setNames(ns => ns.map((x, j) => j === i ? ev.target.value : x))} onKeyDown={ev => { if(ev.key === "Enter"){ ev.preventDefault(); if(!saved(names)) save(k("saveg"), who, true, names); } }}/>
+        <button type="button" className="icon-btn sm danger" aria-label={t("party.removeGuest")} disabled={busy !== ""} onClick={async () => {
+            const rest = names.filter((_, j) => j !== i);
+            // Linha em branco (rascunho) sai direto; com nome, confirma antes.
+            // O campo fica em destaque (vermelho) enquanto a pergunta está aberta, para ficar claro qual será removido.
+            if(n.trim()){ setRemoving(i); const ok = await confirmDialog({title: t("party.removeGuestTitle"), message: t("party.removeGuestMsg", {name: n.trim()}), strong: n.trim(), confirm: t("party.removeGuest")}).finally(() => setRemoving(-1)); if(!ok) return; }
+            if(saved(rest)) setNames(rest); else save(k("rm" + i), who, true, rest);
+          }}><Icon name="x" sm/></button>
+      </div>)}</div>
+    </div>}
+  </div>;
+}
+function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: boolean; act: (key: string, fn: () => Promise<boolean>, ok?: string) => Promise<unknown>}){
+  const g = useGroups(), me = useAuth(s => s.email), [busy, setBusy] = useState(""), [editing, setEditing] = useState("");
+  const names = g.members.filter(isActive).map(m => m.email), tot = rsvpTotals(g.rsvp, e.id, names), cap = extrasCap(e), closed = rsvpClosed(e);
+  const rowOf = (m: string) => g.rsvp.find(r => r.event_id === e.id && r.email === m);
+  const save: RsvpSave = async (key, who, going, ns) => { if(busy) return; setBusy(key); await act(key, () => setRsvp(e.id, who, going, ns)); setBusy(""); };
+  const clear = (m: string) => async () => { setBusy("clear" + m); await act("clear" + m, () => clearRsvp(e.id, m)); setBusy(""); setEditing(""); };
+  const byName = (a: string, b: string) => personName(a).localeCompare(personName(b), locale(), {sensitivity: "base"});
+  const rows = [...names.filter(m => rowOf(m)).sort(byName), ...tot.waiting.sort(byName)];
+  const d = new Date(e.starts_at), msg = t("party.waMsg", {what: eventTitle(e), day: longDay(d), time: timeOf(e.starts_at), place: e.place ? " · " + e.place : "", link: location.href.split("#")[0]})
+    + (tot.waiting.length ? " " + t("party.waMissing", {names: new Intl.ListFormat(locale(), {type: "conjunction"}).format(tot.waiting.map(personName))}) : "");
+  const canAnswer = open && (!closed || canEdit);
+  return <div className="event-sec party-rsvp">
+    <div className="party-sec">
+    <SecHead as="h3" className="people-sub-h">{t("group.myReply")}</SecHead>
+    {e.rsvp_until && !canAnswer && <p className="sub">{t(closed ? "party.closed" : "party.until", {day: shortDay(new Date(e.rsvp_until))})}</p>}
+    {canAnswer ? <RsvpEditor who="" row={rowOf(me)} cap={cap} busy={busy} save={save} hint={e.rsvp_until ? t(closed ? "party.closed" : "party.until", {day: shortDay(new Date(e.rsvp_until))}) : undefined}/> : <p className="sub">{t(open ? "party.closedHint" : "party.over")}</p>}
+    </div>
+    <div className="party-sec">
+    <SecHead as="h3" className="people-sub-h">{t("party.who")}</SecHead>
+    <div className="party-totals"><span className="chip st-yes">{tn("party.going", tot.going)}</span><span className="chip">{tn("party.extrasN", tot.extras)}</span>
+      <span className="chip kind-party"><Icon name="users" sm/> {t("party.total", {n: tot.total})}</span></div>
+    {canEdit && open && <div className="party-bar"><span className="sub">{t(tot.waiting.length ? "party.waHint" : "party.waHintAll")}</span>
+      <a className="btn sm wa" href={waLink(msg)} target="_blank" rel="noopener"><Icon name="whatsapp" sm/> {t("group.waAll")}</a></div>}
+    {/* Três grupos (Vão, Não vão, Sem resposta); em cada linha: foto, nome (acompanhantes embaixo), quantas pessoas e o lápis do líder, sempre nas mesmas colunas. */}
+    <ul className="party-list">{([["yes", "party.secGoing"], ["no", "party.secNo"], ["wait", "party.waiting"]] as const).flatMap(([grp, label]) => {
+      const list = rows.filter(m => { const r = rowOf(m); return grp === "wait" ? !r : grp === "yes" ? r?.going : r && !r.going; });
+      if(!list.length) return [];
+      return [<li key={grp} className={"party-sub " + grp}><span>{t(label)} · {list.length}</span></li>, ...list.map(m => {
+        const r = rowOf(m), named = namesOf(r).filter(Boolean), n = r?.going ? 1 + r.extras : 0;
+        return <li key={m} className={"party-row " + grp}>
+          <PersonAvatar email={m}/>
+          <div className="party-who"><span className="party-name">{personName(m)}{m === me && <YouChip/>}</span></div>
+          <span className="party-count">{n > 0 && <><b>{n}</b> <small>{tn("group.people", n).replace(/^\d+\s*/, "")}</small></>}</span>
+          {canEdit && open && m !== me ? <button type="button" className={"btn sm party-pen " + (editing === m ? "primary" : "soft")} aria-label={editing === m ? t("party.closeEdit") : t("party.markFor", {name: personName(m)})} aria-expanded={editing === m} onClick={() => setEditing(editing === m ? "" : m)}><Icon name={editing === m ? "x" : "edit"} sm/></button> : <span className="party-pen-gap" aria-hidden="true"/>}
+          {/* Os nomes ocupam a largura do nome e das pessoas juntos e quebram em quantas linhas precisarem: nenhum fica escondido. */}
+          {r?.going && r.extras > 0 && <span className="party-guest-names"><Icon name="users" sm/> <span>{new Intl.ListFormat(locale(), {type: "conjunction"}).format(named)}</span></span>}
+          {editing === m && <RsvpEditor who={m} row={r} cap={cap} busy={busy} save={save} clear={clear(m)} hint={t("party.replyFor", {name: personName(m)})}/>}</li>;
+      })];
+    })}</ul>
+    </div>
+  </div>;
 }
 
 // Mensagem do WhatsApp para quem ainda não marcou presença: com o nome vai para a pessoa; com a

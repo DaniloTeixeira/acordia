@@ -154,12 +154,17 @@ function InstallDialog(){
 }
 
 // ---------- confirmar exclusão ----------
-function ConfirmDialog({title, message, confirm, cancel, resolve}: DialogProps["confirm"]){
+// Mensagem com um trecho em destaque (negrito), se ele aparecer no texto.
+function Emphasis({text, strong}: {text: string; strong?: string}){
+  const i = strong ? text.indexOf(strong) : -1;
+  return i < 0 || !strong ? <>{text}</> : <>{text.slice(0, i)}<b>{strong}</b>{text.slice(i + strong.length)}</>;
+}
+function ConfirmDialog({title, message, strong, confirm, cancel, resolve}: DialogProps["confirm"]){
   return <Dialog name="confirm" id="dlg-confirm" labelledBy="confirm-h" onClose={rv => resolve(rv === "ok")}
     onOpen={d => d.querySelector<HTMLButtonElement>(".btn.ghost")?.focus()}>
     <form method="dialog" className="dlg">
       <DialogHead id="confirm-h" title={title} closeLabel={t("common.close")}/>
-      <div className="dlg-body"><p id="confirm-msg">{message}</p></div>
+      <div className="dlg-body"><p id="confirm-msg"><Emphasis text={message} strong={strong}/></p></div>
       <Foot><button className="btn ghost" value="cancel">{cancel || t("common.cancel")}</button><button className="btn danger-solid" value="ok" id="confirm-ok">{confirm || t("common.delete")}</button></Foot>
     </form>
   </Dialog>;

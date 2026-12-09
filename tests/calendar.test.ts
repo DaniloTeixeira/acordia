@@ -1,7 +1,7 @@
 // Rode com: npm test
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { onLastMiss, onLastComeback, monthGrid, weekly, warningsFor, monthLoad, attendanceRate, attendanceHistory, rehearsalStanding, canCheckIn, pendingCheckIn, waNumber, waLink, fmtPhone, maskPhone, capFirst, toICS, splitEvents, dayKey, upcomingBirthdays, birthdayNotice, birthdayKey, rosterByPerson, needsCover, pendingReplies, streakLevel, comebackProgress, soundOnly, type GEvent, type RosterRow, onRoster } from "../src/lib/calendar";
+import { onLastMiss, onLastComeback, monthGrid, weekly, warningsFor, monthLoad, attendanceRate, attendanceHistory, rehearsalStanding, canCheckIn, pendingCheckIn, waNumber, waLink, fmtPhone, maskPhone, capFirst, toICS, splitEvents, dayKey, upcomingBirthdays, birthdayNotice, birthdayKey, rosterByPerson, needsCover, pendingReplies, streakLevel, comebackProgress, soundOnly, type GEvent, type RosterRow, onRoster, withAutoPresence, unansweredRehearsals } from "../src/lib/calendar";
 
 const ev = (id: string, starts: Date, kind: GEvent["kind"] = "service"): GEvent =>
   ({id, group_id: "g", kind, title: id, starts_at: starts.toISOString(), call_at: null, place: "", notes: "", setlist_id: null});
@@ -271,4 +271,24 @@ test("avisos: 7ª falta (última antes da pausa) e 1 ensaio para voltar", () => 
   assert.equal(onLastComeback({out: true, need: 1}), true);
   assert.equal(onLastComeback({out: true, need: 2}), false);
   assert.equal(onLastComeback({out: false, need: 1}), false);
+});
+
+test("presença automática: confirmado sem marcação vira presente quando a chamada fecha; só ensaio e só de hoje em diante", () => {
+  const now = new Date(2027, 0, 20, 12).getTime(), H = 3600e3;
+  const closed = ev("a", new Date(now - 13 * H), "rehearsal"), open = ev("b", new Date(now - 3 * H), "rehearsal");
+  const service = ev("c", new Date(now - 13 * H)), old = ev("d", new Date(2026, 10, 1), "rehearsal");
+  const roster = [r("a", "x@a.com", "yes"), r("a", "y@a.com", "no"), r("a", "z@a.com", "yes"), r("b", "x@a.com", "yes"), r("c", "x@a.com", "yes"), r("d", "x@a.com", "yes")];
+  const att = [{event_id: "a", email: "z@a.com", status: "absent" as const, by_admin: false}];
+  const out = withAutoPresence([closed, open, service, old], roster, att, now);
+  assert.deepEqual(out.filter(a => a.auto).map(a => a.event_id + a.email), ["ax@a.com"]);
+  assert.equal(out.find(a => a.email === "z@a.com")!.status, "absent");
+});
+
+test("sem resposta depois do ensaio: alerta até marcar presença", () => {
+  const now = new Date(2027, 0, 20, 12).getTime(), H = 3600e3;
+  const a = ev("a", new Date(now - 3 * H), "rehearsal"), b = ev("b", new Date(now - 1 * H), "rehearsal"), c = ev("c", new Date(now - 30 * H), "rehearsal");
+  const roster = [r("a", "x@a.com"), r("a", "y@a.com"), r("b", "x@a.com"), r("c", "x@a.com", "yes"), r("c", "y@a.com")];
+  const att = [{event_id: "a", email: "y@a.com", status: "absent" as const, by_admin: false}];
+  const out = unansweredRehearsals([a, b, c], roster, att, now);
+  assert.deepEqual(out.map(x => [x.event.id, x.emails]), [["a", ["x@a.com"]], ["c", ["y@a.com"]]]);
 });

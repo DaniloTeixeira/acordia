@@ -8,11 +8,12 @@ import { cleanRange, type VoiceRange } from "./voice";
 import { cloud, useAuth, validBirthday, cleanPhone, uploadPhoto, cleanPhotos } from "./cloud";
 import { ROLES_MAX } from "./roles";
 import { splitGuests, guestUntil, extendedUntil, guestGone } from "./guests";
+import { cleanNames, type RsvpRow } from "./rsvp";
 import { unseenJoins, type JoinNotice } from "./notices";
 import { toast } from "../state";
 import { t } from "./i18n";
 import { cleanLearn, type LearnItem, type LearnFields } from "./learn";
-import { soundOnly, type GEvent, type RosterRow, type AttendanceRow, type Unavail, type Answer, type Presence, type EventKind, type OutMark } from "./calendar";
+import { soundOnly, withAutoPresence, type GEvent, type RosterRow, type AttendanceRow, type Unavail, type Answer, type Presence, type EventKind, type OutMark } from "./calendar";
 
 // photo: link da foto do grupo (vazio: o app mostra as iniciais do nome). photo_round: marca redonda em vez
 // de quadrada (foto e iniciais).
@@ -28,10 +29,10 @@ export interface GroupSetlist { id: string; group_id: string; source_id: string;
 // gone: convidados de um evento que já passou do prazo (fora das listas; o nome ainda aparece no histórico).
 interface GroupState {
   groups: Group[]; people: Person[]; gid: string; members: Member[]; gone: Member[]; setlists: GroupSetlist[]; events: GEvent[]; learn: LearnItem[];
-  roster: RosterRow[]; attendance: AttendanceRow[]; unavail: Unavail[];
+  roster: RosterRow[]; attendance: AttendanceRow[]; unavail: Unavail[]; rsvp: RsvpRow[];
   loading: boolean; error: boolean; loaded: boolean;
 }
-const EMPTY: GroupState = {groups: [], people: [], gid: "", members: [], gone: [], setlists: [], events: [], learn: [], roster: [], attendance: [], unavail: [], loading: false, error: false, loaded: false};
+const EMPTY: GroupState = {groups: [], people: [], gid: "", members: [], gone: [], setlists: [], events: [], learn: [], roster: [], attendance: [], unavail: [], rsvp: [], loading: false, error: false, loaded: false};
 export const useGroups = create<GroupState>(() => ({...EMPTY}));
 
 // ---------- cópia no aparelho ----------
@@ -44,7 +45,7 @@ function saveCache(){
 function loadCache(){
   try{
     const v = JSON.parse(localStorage.getItem(CACHE) || "null");
-    if(v && v.email === useAuth.getState().email){ delete v.email; useGroups.setState({learn: [], people: [], ...v, loading: false, error: false}); }
+    if(v && v.email === useAuth.getState().email){ delete v.email; useGroups.setState({learn: [], people: [], rsvp: [], ...v, loading: false, error: false}); }
   }catch(e){ /* cópia estragada: ignora */ }
 }
 // Ao sair da conta (ou perder o acesso), a agenda desta pessoa sai do aparelho. Enquanto a sessão
@@ -121,7 +122,8 @@ export function loadGroups(gid?: string): Promise<void> {
         cloud.rpc("group_people", {gid: cur}),
         cloud.from("group_setlists").select("id,group_id,source_id,name,songs,code,shared_by,updated_at").eq("group_id", cur).order("updated_at", {ascending: false}),
         // Banco ainda sem o link do repertório (antes da migração subir): lê sem ele.
-        cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at")
+        cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,rsvp_until,max_extras,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at")
+          .then(r => r.error ? cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at") : r)
           .then(r => r.error ? cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at") : r),
         cloud.from("unavailable").select("email,day,note").gte("day", from.slice(0, 10)),
         // Lista "Para aprender". Banco ainda sem a tabela (antes da migração subir): segue sem ela, sem derrubar o resto.
@@ -147,6 +149,14 @@ export function loadGroups(gid?: string): Promise<void> {
         if(r.error) throw r.error; if(a.error) throw a.error;
         roster = roster.concat(r.data as RosterRow[]); attendance = attendance.concat(a.data as AttendanceRow[]);
       }
+      // Confirmações das confraternizações. Banco ainda sem a tabela (antes da migração subir): segue sem elas.
+      let rsvp: RsvpRow[] = [];
+      const pids = (evs.data as GEvent[]).filter(e => e.kind === "party").map(e => e.id);
+      if(pids.length){
+        const rr = await cloud.from("event_rsvp").select("event_id,email,going,extras,names:guest_names").in("event_id", pids)
+          .then(r => r.error ? cloud.from("event_rsvp").select("event_id,email,going,extras").in("event_id", pids) : r);
+        rsvp = rr.error ? useGroups.getState().rsvp.filter(x => pids.includes(x.event_id)) : rr.data as RsvpRow[];
+      }
       // Extensão vocal de cada um (perfil). Banco ainda sem as colunas (antes da migração subir): segue sem ela.
       const emails = (mem.data as {email: string}[]).map(m => m.email);
       const vr = emails.length ? await cloud.from("profiles").select("email,voice_low,voice_high").in("email", emails) : null;
@@ -167,7 +177,7 @@ export function loadGroups(gid?: string): Promise<void> {
       if(my !== seq) return;
       // Falhou a leitura da lista: mantém a que já estava na tela (se for deste grupo).
       const learn = lrn.error ? useGroups.getState().learn.filter(x => x.group_id === cur) : lrn.data as LearnItem[];
-      useGroups.setState({groups, people: others, gid: cur, members, gone, setlists: sets.data as GroupSetlist[], events: evs.data as GEvent[], learn, roster, attendance,
+      useGroups.setState({groups, people: others, gid: cur, members, gone, setlists: sets.data as GroupSetlist[], events: evs.data as GEvent[], learn, roster, attendance: withAutoPresence(evs.data as GEvent[], roster, attendance), rsvp,
         unavail: un.data as Unavail[], loading: false, error: false, loaded: true});
       saveCache();
       announceJoins(cur, groups.find(x => x.id === cur)?.name || "");
@@ -341,7 +351,7 @@ export async function listGroupedEmails(): Promise<Set<string> | null> {
 }
 
 
-export interface EventInput { kind: EventKind; title: string; starts_at: string; call_at: string | null; place: string; notes: string; setlist_id: string | null; setlist_url: string }
+export interface EventInput { kind: EventKind; title: string; starts_at: string; call_at: string | null; place: string; notes: string; setlist_id: string | null; setlist_url: string; rsvp_until?: string | null; max_extras?: number | null }
 export interface RosterInput { email: string; role: string }
 // Grava o evento e a escala. Quem continua escalado na mesma função mantém a resposta que já deu.
 // dates: com mais de uma, cria um evento igual em cada data (evento repetido).
@@ -362,6 +372,8 @@ export async function saveEvent(gid: string, id: string | null, ev: EventInput, 
     }
     for(const w of when){
       const row = {...ev, ...w, group_id: gid, updated_at: new Date().toISOString()};
+      // Prazo e limite só existem na confraternização (banco ainda sem as colunas não pode receber nulos nos outros tipos).
+      if(ev.kind !== "party"){ delete row.rsvp_until; delete row.max_extras; }
       // Banco ainda sem a coluna do link: sem link, grava como antes; com link, falha de verdade (não perde o link em silêncio).
       const {setlist_url: _url, ...old_row} = row;
       let eid = id;
@@ -415,6 +427,14 @@ export const markAttendance = (eventId: string, email: string, status: Presence 
 export const requestAttendanceChange = (eventId: string, status: "present" | "absent" | null) => run(() => cloud.rpc("request_attendance_change", {eid: eventId, st: status || ""}));
 // O líder recusa o pedido e a marcação dele fica como está.
 export const declineAttendanceChange = (eventId: string, email: string) => run(() => cloud.from("event_attendance").update({req_status: null, req_at: null}).eq("event_id", eventId).eq("email", email));
+// Confraternização: marca se vai e os acompanhantes (um nome por item, pode ser vazio). who vazio é a própria pessoa; o líder
+// marca por outro membro. Banco ainda sem set_rsvp: a própria pessoa grava só a quantidade, pela função antiga.
+export const setRsvp = (eventId: string, who: string, going: boolean, names: string[]) => run(async () => {
+  const r = await cloud.rpc("set_rsvp", {eid: eventId, who, going_: going, names: going ? cleanNames(names) : []});
+  if(!r.error || who || !/set_rsvp|function/i.test(r.error.message || "")) return r;
+  return cloud.rpc("set_my_rsvp", {eid: eventId, going_: going, extras_: going ? cleanNames(names).length : 0});
+});
+export const clearRsvp = (eventId: string, email: string) => run(() => cloud.from("event_rsvp").delete().eq("event_id", eventId).eq("email", email));
 export const setUnavailable = (day: string, on: boolean, note = "") => on
   ? run(() => cloud.from("unavailable").upsert({email: myEmail(), day, note: note.slice(0, 120)}))
   : run(() => cloud.from("unavailable").delete().eq("email", myEmail()).eq("day", day));

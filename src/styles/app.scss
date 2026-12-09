@@ -88,6 +88,7 @@
   --info-soft: #d6e4ff;
   --bad: #b91c1c;
   --bad-soft: #fee2e2;
+  --wa: #128c4a;
   --warn: #9a3412;
   --pause: #0891b2;
   --owner-grad: linear-gradient(135deg, #fde68a, #f59e0b);
@@ -178,6 +179,7 @@
     --info-soft: #12306b;
     --bad: #f87171;
     --bad-soft: #3a1717;
+    --wa: #1a9e58;
     --warn: #fdba74;
     --owner-grad: linear-gradient(135deg, #fde68a, #f59e0b);
     --owner-ink: #451a03;
@@ -251,6 +253,7 @@
   --info-soft: #12306b;
   --bad: #f87171;
   --bad-soft: #3a1717;
+  --wa: #1a9e58;
   --warn: #fdba74;
   --owner-grad: linear-gradient(135deg, #fde68a, #f59e0b);
   --owner-ink: #451a03;
@@ -1154,7 +1157,18 @@ input.input[type="time"]::-webkit-date-and-time-value {
   width: 100%;
 }
 .seg.block button {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Celular: com três opções (Culto, Ensaio, Confraternização) o texto cheio não cabe com o respiro de 14px; encolhe o respiro
+   e a letra, e corta com reticências só no último caso (nunca estoura o quadro). */
+@media (max-width: 420px) {
+  .seg.block button {
+    padding: 7px 8px;
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 /* Abas de página (Biblioteca, Agenda, Ferramentas, Estudo): um padrão só. No celular ocupam a linha toda (a aba cresce conforme
    o texto; se ainda faltar espaço a letra diminui e o texto corta com reticências, sem rolar de lado, para o indicador não sair
@@ -4932,6 +4946,13 @@ a.btn {
   background: var(--accent-soft);
   color: var(--accent-soft-ink);
 }
+/* Botão do WhatsApp (avisar o grupo): verde da marca com texto branco; o hover mantém a cor. */
+.btn.wa {
+  background: var(--wa);
+  color: #fff;
+  border-color: transparent;
+  @include hover-tint;
+}
 .btn.danger-solid {
   background: var(--bad);
   color: #fff;
@@ -8148,6 +8169,10 @@ dialog.ear-dlg {
   background: var(--ok-soft);
   color: var(--ok);
 }
+.event.party .date-badge {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 /* Calendário do mês */
 .cal {
   padding: 14px;
@@ -8274,6 +8299,10 @@ dialog.ear-dlg {
 .cal-dots i.rehearsal,
 .cal-legend i.rehearsal {
   background: var(--ok-vivid);
+}
+.cal-dots i.party,
+.cal-legend i.party {
+  background: var(--warn);
 }
 .cal-day[aria-pressed="true"] .cal-dots i {
   background: var(--accent-ink);
@@ -8422,6 +8451,79 @@ dialog.ear-dlg {
   background: var(--accent-soft);
   color: var(--accent-soft-ink);
 }
+.chip.kind-party {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+/* Confraternização: totais e acompanhantes (alvos de toque grandes no celular). */
+.party-totals { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.party-guests { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.party-guest-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* Tela larga: os campos de nome ficam lado a lado, em duas colunas. */
+@media (min-width: 900px) { .party-guest-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; } }
+.party-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.party-bar .warn-text, .party-guests .warn-text { color: var(--warn); font-weight: 600; }
+.party-guest { display: flex; align-items: center; gap: 8px; }
+.party-guest .input { flex: 1; min-width: 0; }
+/* O campo que será removido ganha a borda vermelha (só a borda, discreto): ao passar o mouse no X e enquanto a confirmação está aberta (no toque não há hover). */
+.party-guest .input { transition: border-color var(--t-fast), background var(--t-fast); }
+.party-guest.removing .input,
+.party-guest:has(.icon-btn:hover:not(:disabled)) .input,
+.party-guest:has(.icon-btn:focus-visible) .input { border-color: var(--bad); }
+.party-edit { display: flex; flex-direction: column; gap: 16px; }
+.party-edit .link-btn { white-space: nowrap; }
+/* Vou / Não vou na ponta direita, na mesma linha do "Confirmar até" (se não couber, descem juntos para a direita). */
+.party-bar > .reply-btns { margin-left: auto; gap: 14px; }
+/* Seções da confraternização (Sua resposta, Quem vai) separadas por uma linha. */
+/* Dentro de cada seção tudo se empilha com o mesmo espaço (12px): título, aviso, botões, chips. Texto de apoio + botão ficam
+   numa .party-bar: texto à esquerda, botão à direita (no celular, se não couber, o botão desce para a linha de baixo). */
+.party-rsvp .party-sec { display: flex; flex-direction: column; gap: 12px; }
+.party-rsvp .party-sec > * { margin: 0; }
+.party-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.party-bar > .sub { flex: 1 1 150px; display: flex; align-items: center; gap: 10px; }
+/* Linha entre o texto e o botão (mostra que o botão é a ação daquele texto) e linha entre as pessoas: só na tela larga; no celular
+   ficam de fora para a lista não ficar carregada. */
+@media (min-width: 900px) {
+  .party-bar > .sub::after { content: ""; flex: 1; min-width: 16px; border-top: 1px solid var(--line); }
+  .party-list li.party-row { border-top: 1px solid var(--line); }
+  .party-list .party-sub + .party-row { border-top: 0; }
+}
+.party-bar > .btn { flex: none; }
+.party-sec + .party-sec { position: relative; margin-top: 18px; padding-top: 18px; }
+/* Linha de 2px com o gradiente padrão do sistema (o mesmo do traço dos títulos), que some nas pontas. */
+.party-sec + .party-sec::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-grad);
+  opacity: 0.55;
+  mask-image: linear-gradient(90deg, #000, #000 60%, transparent);
+}
+/* Lista de confirmados: grupos por situação; cada linha é uma grade (foto | nome | pessoas | lápis) com as mesmas colunas em todas. */
+.party-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.party-list .party-sub { padding: 16px 0 4px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.party-list .party-sub:first-child { padding-top: 4px; }
+.party-list .party-sub.yes { color: var(--ok); }
+.party-list .party-sub.no { color: var(--bad); }
+.party-list .party-sub.wait { color: var(--warn); }
+.party-list li.party-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 88px 36px; align-items: center; gap: 2px 12px; padding: 7px 0; font-size: 0.95rem; }
+.party-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.party-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.party-guest-names { grid-column: 2 / 4; display: flex; align-items: flex-start; gap: 6px; font-size: 0.85rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.party-guest-names .i { flex: none; margin-top: 2px; }
+.party-count { text-align: left; white-space: nowrap; color: var(--muted); }
+.party-count b { font-size: 1.1rem; color: var(--ink); }
+.party-row.no .party-name, .party-row.wait .party-name { font-weight: 500; }
+.party-row.no .avatar, .party-row.wait .avatar { opacity: 0.55; }
+.party-pen-gap { width: 36px; }
+/* Lápis do líder: botão suave de verdade (fundo e cantos), do tamanho da coluna. */
+.party-row .btn.party-pen { width: 36px; min-height: 36px; padding: 0; justify-content: center; }
+.party-list .party-edit { grid-column: 1 / -1; padding: 6px 0 4px 52px; }
+@media (max-width: 420px) { .party-list .party-edit { padding-left: 0; } }
 .chip.st-yes {
   background: var(--ok-soft);
   color: var(--ok);
@@ -10494,6 +10596,22 @@ dialog.member-dlg {
 .chip:is(.st-yes, .st-conf, .st-no, .st-pending) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent);
 }
+/* Início: alerta de ensaio sem resposta; borda forte na cor de aviso e pulso leve no ícone (parado com movimento reduzido). */
+.unanswered-alert {
+  border: 2px solid var(--warn);
+  background: var(--warn-soft);
+}
+.unanswered-alert .sec-h > .i { color: var(--warn); animation: alert-ring 1.8s ease-in-out infinite; }
+@keyframes alert-ring {
+  50% { transform: scale(1.25); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unanswered-alert .sec-h > .i { animation: none; }
+}
+.unanswered-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.unanswered-what { display: flex; flex-direction: column; }
+.unanswered-list .reply-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.unanswered-who { list-style: none; margin: 4px 0 0; padding: 0; font-size: .9em; }
 /* Início: "Você foi ao ensaio?" depois do ensaio; botões do tamanho dos de Confirmar / Não posso. */
 .rehearsal-check .reply-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 /* Presente (chegou) é um verde a mais que Confirmado: só contorno, mais grosso e vivo, e negrito. */

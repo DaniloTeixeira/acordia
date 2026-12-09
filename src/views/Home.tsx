@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import * as store from "../lib/store";
 import { t, tn, locale } from "../lib/i18n";
 import { useAuth } from "../lib/cloud";
-import { dayKey, eventDay, splitEvents, STAY_MS, upcomingBirthdays, birthdayNotice, birthdayKey, needsCover, capFirst, pendingReplies, rehearsalStanding, onLastMiss, onLastComeback, type GEvent } from "../lib/calendar";
+import { dayKey, eventDay, splitEvents, STAY_MS, upcomingBirthdays, birthdayNotice, birthdayKey, needsCover, capFirst, pendingReplies, rehearsalStanding, onLastMiss, onLastComeback, unansweredRehearsals, type GEvent } from "../lib/calendar";
 import { useGroups, personName, amGroupAdmin, setMyAttendance, outMark, isActive, type GroupSetlist } from "../lib/groups";
 import { useData, openDialog, toast } from "../state";
 import { openGroupSetlist } from "./Group";
@@ -70,6 +70,7 @@ export function Home(){
     <div className="home-grid">
     {group && <LastMissNotice/>}
     {group && <BirthdayNotice/>}
+    {group && <UnansweredAlert/>}
     {group && check && <RehearsalCheck e={check}/>}
     {group ? <>
       {next ? <NextCard e={next} mine={mine.includes(next)} leader={leader} needSub={needs.includes(next) ? needsCover(rosterOf(next)).length : 0} wide={topWide === "next"}/>
@@ -232,9 +233,44 @@ function BirthdayNotice(){
 function pendingRehearsal(me: string): GEvent | undefined {
   // Também depois de fechada a chamada (a Agenda ainda deixa marcar), até 7 dias depois do ensaio.
   const g = useGroups.getState(), now = Date.now(), WEEK = 7 * 24 * 3600 * 1000;
-  return [...g.events].filter(x => x.kind === "rehearsal" && new Date(x.starts_at).getTime() + STAY_MS <= now && now - new Date(x.starts_at).getTime() < WEEK
+  // Quem nunca respondeu já tem o alerta (UnansweredAlert): aqui não repete.
+  const alerted = new Set(unansweredRehearsals(g.events, g.roster, g.attendance, now).filter(x => x.emails.includes(me)).map(x => x.event.id));
+  return [...g.events].filter(x => !alerted.has(x.id)).filter(x => x.kind === "rehearsal" && new Date(x.starts_at).getTime() + STAY_MS <= now && now - new Date(x.starts_at).getTime() < WEEK
     && g.roster.some(r => r.event_id === x.id && r.email === me) && !g.attendance.some(a => a.event_id === x.id && a.email === me))
     .sort((a, b) => b.starts_at.localeCompare(a.starts_at))[0];
+}
+// Alerta forte no topo, depois do ensaio: escalado que nunca respondeu (nem Confirmar nem Não posso) e não tem presença
+// marcada. Fica até a pessoa resolver (Estive / Não estive ali mesmo, ou Detalhes). Para o líder, a lista de quem falta resolver.
+function UnansweredAlert(){
+  const g = useGroups(), me = useAuth(s => s.email), leader = amGroupAdmin();
+  const [busy, setBusy] = useState("");
+  const all = unansweredRehearsals(g.events, g.roster, g.attendance);
+  const mine = all.filter(x => x.emails.includes(me)).map(x => x.event);
+  const others = leader ? all.map(x => ({event: x.event, emails: x.emails.filter(m => m !== me && g.members.some(y => y.email === m && isActive(y)))})).filter(x => x.emails.length > 0) : [];
+  const mark = async (e: GEvent, v: "present" | "absent") => {
+    setBusy(e.id + v); const ok = await setMyAttendance(e.id, v).finally(() => setBusy(""));
+    toast(t(ok ? "group.saved" : "profile.saveFail"), ok ? undefined : {label: t("common.retry"), run: () => mark(e, v)});
+  };
+  const first = (email: string) => personName(email).split(" ")[0];
+  return <>
+    {mine.length > 0 && <section className="card home-block wide unanswered-alert" id="home-unanswered" role="alert" aria-labelledby="home-unanswered-h">
+      <div className="home-block-head"><SecHead id="home-unanswered-h"><Icon name="flame" sm/>{tn("home.unansweredMine", mine.length)}</SecHead></div>
+      <span className="sub">{t("home.unansweredHint")}</span>
+      <ul className="unanswered-list">{mine.map(e => <li key={e.id}>
+        <span className="unanswered-what"><b>{eventTitle(e)}</b><span className="sub">{longDay(new Date(e.starts_at))} · {timeOf(e.starts_at)}</span></span>
+        <div className="reply-btns" role="group" aria-label={eventTitle(e)}>
+          <button type="button" className="btn sm reply-yes" aria-busy={busy === e.id + "present"} disabled={busy !== ""} onClick={() => mark(e, "present")}>{busy === e.id + "present" ? <Spin/> : <Icon name="check" sm/>} {t("group.checkInPast")}</button>
+          <button type="button" className="btn sm reply-no" aria-busy={busy === e.id + "absent"} disabled={busy !== ""} onClick={() => mark(e, "absent")}>{busy === e.id + "absent" ? <Spin/> : <Icon name="x" sm/>} {t("group.notThere")}</button>
+          <GoLink onClick={() => openGroup("agenda", e.id)}>{t("home.details")}</GoLink>
+        </div>
+      </li>)}</ul>
+    </section>}
+    {others.length > 0 && <section className="card home-block wide birthday-notice absence-notice" id="home-unanswered-who" role="status">
+      <Icon name="flame"/>
+      <div className="birthday-notice-text"><b>{t("home.unansweredWho", {n: new Set(others.flatMap(x => x.emails)).size})}</b>
+        <ul className="unanswered-who">{others.slice(0, 3).map(x => <li key={x.event.id}><button type="button" className="link-btn" onClick={() => openGroup("agenda", x.event.id)}>{eventTitle(x.event)} · {shortDay(new Date(x.event.starts_at))}</button>: {x.emails.map(first).join(", ")}</li>)}</ul></div>
+    </section>}
+  </>;
 }
 function RehearsalCheck({e}: {e: GEvent}){
   const [busy, setBusy] = useState("");
