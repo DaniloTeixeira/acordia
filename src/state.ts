@@ -27,7 +27,7 @@ export interface DialogProps {
   install: Record<string, never>;
   chord: {symbol: string; songKey: string};
   player: {url: string; title: string};
-  confirm: {title: string; message: string; confirm?: string; cancel?: string; resolve: (ok: boolean) => void};
+  confirm: {title: string; message: string; strong?: string; confirm?: string; cancel?: string; resolve: (ok: boolean) => void};
   // Escolher o novo líder do grupo antes de tirar o atual. options: os outros membros; allowNone: pode ficar
   // sem líder (só admin do app); mine: quem tira é o próprio líder. Resolve o e-mail ("" = sem líder) ou null.
   leader: {group: string; current: string; options: {value: string; label: string; sub?: string}[]; allowNone: boolean; mine: boolean; resolve: (email: string | null) => void};
@@ -96,7 +96,8 @@ export function closeDialog(name: DialogName){
   useUI.setState(s => { const d = {...s.dialogs}; delete d[name]; return {dialogs: d}; });
 }
 // Confirmação antes de excluir. Resolve true quando a pessoa confirma.
-export function confirmDialog(p: {title: string; message: string; confirm?: string; cancel?: string}){
+// strong: trecho da mensagem (ex.: o nome do que será removido) que aparece em destaque.
+export function confirmDialog(p: {title: string; message: string; strong?: string; confirm?: string; cancel?: string}){
   return new Promise<boolean>(resolve => openDialog("confirm", {...p, resolve}));
 }
 

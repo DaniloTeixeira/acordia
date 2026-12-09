@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { t, tn } from "../lib/i18n";
 import { useGroups, saveEvent, addGuest, personName, outMark, isActive, type RosterInput } from "../lib/groups";
 import { useAuth, validEmail, listAllowed, type Allowed } from "../lib/cloud";
+import { deadlineOf, EXTRAS_MAX } from "../lib/rsvp";
 import { warningsFor, rehearsalStanding, monthLoad, weekly, dayKey, rosterByPerson, soundOnly, type EventKind, type GEvent } from "../lib/calendar";
 import { reduced } from "../lib/util";
 import { sanitizeUrl } from "../lib/core";
@@ -41,11 +42,13 @@ export function EventDialog({id, day}: DialogProps["event"]){
   // Link do repertório montado fora do app (ex.: Cifra Club): a equipe abre direto no evento.
   const [url, setUrl] = useState(ev?.setlist_url || ""), [urlBad, setUrlBad] = useState(false);
   const [weeks, setWeeks] = useState("1");
+  // Confraternização: até quando responder (dia) e quantos acompanhantes cada um pode levar ("" = sem limite).
+  const [until, setUntil] = useState(ev?.rsvp_until ? dayKey(new Date(ev.rsvp_until)) : ""), [cap, setCap] = useState(ev?.max_extras == null ? "" : String(ev.max_extras));
   // Uma linha por pessoa, com as funções dela neste evento; ao salvar vira uma linha por função.
   const [roster, setRoster] = useState<Row[]>(() => ev ? byName(rosterByPerson(g.roster.filter(r => r.event_id === ev.id)).map(p => ({email: p.email, roles: p.roles}))) : []);
   const [busy, setBusy] = useState(false), [inviting, setInviting] = useState(false);
   // Alterado = diferente de quando abriu (voltar ao que era não conta). done: salvou ou cancelou.
-  const snap = () => JSON.stringify([kind, title, date, time, call, place, notes, setlist, url, weeks, roster]);
+  const snap = () => JSON.stringify([kind, title, date, time, call, place, notes, setlist, url, weeks, roster, until, cap]);
   const start = useRef<string | null>(null); if(start.current === null) start.current = snap();
   const done = useRef(false), dirty = () => !done.current && snap() !== start.current;
   const form = useRef<HTMLFormElement>(null), rosterEnd = useRef<HTMLDivElement>(null);
@@ -70,14 +73,16 @@ export function EventDialog({id, day}: DialogProps["event"]){
   const save = async () => {
     if(!starts) return toast(t("group.needDate"));
     // Link preenchido mas que não é endereço válido: avisa no campo em vez de gravar errado.
-    const link = url.trim() ? sanitizeUrl(url) : "";
-    if(url.trim() && !link){ setUrlBad(true); document.getElementById("event-url")?.focus(); return; }
+    const party = kind === "party";
+    if(party && until && date && until > date) return toast(t("party.untilBad"));
+    const link = !party && url.trim() ? sanitizeUrl(url) : "";
+    if(!party && url.trim() && !link){ setUrlBad(true); document.getElementById("event-url")?.focus(); return; }
     setBusy(true);
     const callAt = call ? at(date, call) : null;
-    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), notes: notes.trim(), setlist_id: setlist || null, setlist_url: link};
-    const n = id ? 1 : +weeks;
+    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), notes: notes.trim(), setlist_id: party ? null : setlist || null, setlist_url: link, ...(party ? {rsvp_until: deadlineOf(until), max_extras: cap === "" ? null : +cap} : {})};
+    const n = id || party ? 1 : +weeks;
     const dates = n > 1 ? weekly(starts, n).map((s, i) => ({starts_at: s.toISOString(), call_at: callAt ? new Date(callAt.getFullYear(), callAt.getMonth(), callAt.getDate() + 7 * i, callAt.getHours(), callAt.getMinutes()).toISOString() : null})) : undefined;
-    const rows: RosterInput[] = roster.filter(r => r.email).flatMap(r => r.roles.length ? r.roles.map(role => ({email: r.email, role})) : [{email: r.email, role: ""}]);
+    const rows: RosterInput[] = party ? [] : roster.filter(r => r.email).flatMap(r => r.roles.length ? r.roles.map(role => ({email: r.email, role})) : [{email: r.email, role: ""}]);
     const ok = await saveEvent(g.gid, id, input, rows, dates).finally(() => setBusy(false));
     if(!ok) return toast(t("profile.saveFail"));
     toast(n > 1 ? tn("group.eventsCreated", n) : t("group.eventSaved"));
@@ -94,15 +99,20 @@ export function EventDialog({id, day}: DialogProps["event"]){
       <div className="dlg-body">
         <FoldCard id="event-data" title={t("group.details")} defaultOpen={wide} boxed>
         <Seg className="block" id="event-kind" aria={t("group.kindLabel")} value={kind} onChange={setKind}
-          options={[{v: "service", label: t("group.kind.service")}, {v: "rehearsal", label: t("group.kind.rehearsal")}]}/>
-        <label className="field"><span>{t("group.eventTitle")}</span><input className="input" id="event-title" maxLength={80} placeholder={t(kind === "service" ? "group.titlePhService" : "group.titlePhRehearsal")} value={title} onChange={e => setTitle(e.target.value)}/></label>
+          options={[{v: "service", label: t("group.kind.service")}, {v: "rehearsal", label: t("group.kind.rehearsal")}, {v: "party", label: t("group.kind.party")}]}/>
+        <label className="field"><span>{t("group.eventTitle")}</span><input className="input" id="event-title" maxLength={80} placeholder={t(kind === "service" ? "group.titlePhService" : kind === "party" ? "group.titlePhParty" : "group.titlePhRehearsal")} value={title} onChange={e => setTitle(e.target.value)}/></label>
         <div className="event-row">
           <label className="field"><span>{t("group.date")}</span><DateInput id="event-date" aria={t("group.date")} value={date} onChange={v => setDate(v)}/></label>
           <label className="field"><span>{t("group.time")}</span><input className="input" id="event-time" type="time" required value={time} onChange={e => setTime(e.target.value)}/></label>
           <label className="field"><span>{t("group.place")}</span><input className="input" id="event-place" maxLength={120} placeholder={t("group.placePh")} value={place} onChange={e => setPlace(e.target.value)}/></label>
         </div>
+        {kind === "party" && <div className="event-pair">
+          <label className="field"><span>{t("party.untilLabel")}</span><DateInput id="event-until" aria={t("party.untilLabel")} value={until} onChange={setUntil}/><small className="sub">{t("party.untilHelp")}</small></label>
+          <label className="field"><span>{t("party.capLabel")}</span><input className="input" id="event-cap" inputMode="numeric" autoComplete="off" maxLength={2} placeholder={t("party.capNone")} value={cap}
+            onChange={e => { const d = e.target.value.replace(/\D/g, "").slice(0, 2); setCap(d === "" ? "" : String(Math.min(+d, EXTRAS_MAX))); }}/></label>
+        </div>}
         {/* Repertório e Repetir lado a lado (empilham no celular). */}
-        <div className="event-pair">
+        {kind !== "party" && <><div className="event-pair">
           <label className="field"><span>{t("group.setlist")}</span><Select id="event-setlist" value={setlist} onChange={setSetlist}
             options={[{value: "", label: t("group.noSetlist")}, ...g.setlists.map(s => ({value: s.id, label: s.name}))]}/></label>
           {!id && <label className="field"><span>{t("group.repeat")}</span><Select keepOrder id="event-repeat" value={weeks} onChange={setWeeks}
@@ -111,11 +121,11 @@ export function EventDialog({id, day}: DialogProps["event"]){
         {!g.setlists.length && <p className="sub">{t("group.setlistHint")}</p>}
         <label className="field"><span>{t("group.setlistUrl")}</span><input className="input" id="event-url" inputMode="url" maxLength={600} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off"
           placeholder={t("group.setlistUrlPh")} aria-invalid={urlBad} aria-describedby={urlBad ? "event-url-err" : undefined} value={url} onChange={e => { setUrl(e.target.value); setUrlBad(false); }}/>
-          {urlBad && <span className="field-error" id="event-url-err">{t("group.setlistUrlBad")}</span>}</label>
-        <label className="field"><span>{t("group.notes")}</span><textarea className="input" id="event-notes" rows={3} maxLength={1000} placeholder={t("group.notesPh")} value={notes} onChange={e => setNotes(e.target.value)}/></label>
+          {urlBad && <span className="field-error" id="event-url-err">{t("group.setlistUrlBad")}</span>}</label></>}
+        <label className="field"><span>{t(kind === "party" ? "party.notes" : "group.notes")}</span><textarea className="input" id="event-notes" rows={3} maxLength={1000} placeholder={t(kind === "party" ? "party.notesPh" : "group.notesPh")} value={notes} onChange={e => setNotes(e.target.value)}/></label>
         </FoldCard>
 
-        <FoldCard id="event-roster" onToggle={open => { if(open) toEnd(); }} title={t("group.roster")} aside={<span className="sub">{tn("group.people", roster.filter(r => r.email).length)}</span>} defaultOpen boxed
+        {kind !== "party" && <FoldCard id="event-roster" onToggle={open => { if(open) toEnd(); }} title={t("group.roster")} aside={<span className="sub">{tn("group.people", roster.filter(r => r.email).length)}</span>} defaultOpen boxed
           after={<>
           <datalist id="event-roles">{roleOptions().map(r => <option key={r} value={r}/>)}</datalist>
           <div className="roster-add">
@@ -157,7 +167,8 @@ export function EventDialog({id, day}: DialogProps["event"]){
           </li>;
         })}</ul>}
         {!roster.length && <div className="empty-state"><Icon name="users"/><strong>{t("group.noRoster")}</strong></div>}
-        </FoldCard>
+        </FoldCard>}
+        
       </div>
       <div className="dlg-foot"><button type="button" className="btn ghost" onClick={() => { const d = form.current?.closest("dialog"); if(d) requestClose(d); }}>{t("common.cancel")}</button>
         <button className="btn primary" id="event-save" aria-busy={busy}>{busy && <Spin/>}{t("common.save")}</button></div>

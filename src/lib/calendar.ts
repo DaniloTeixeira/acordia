@@ -1,16 +1,19 @@
 // Regras da agenda do grupo, sem rede nem tela (testadas em tests/calendar.test.ts): grade do mês,
 // avisos ao escalar, frequência nos ensaios, repetição semanal, "Cheguei" e o arquivo .ics.
 
-export type EventKind = "service" | "rehearsal";
+export type EventKind = "service" | "rehearsal" | "party";
 export type Answer = "pending" | "yes" | "no";
 export type Presence = "present" | "absent" | "excused" | "paused";
 export interface GEvent {
   id: string; group_id: string; kind: EventKind; title: string; starts_at: string; call_at: string | null;
   place: string; notes: string; setlist_id: string | null; setlist_url?: string; updated_at?: string;
+  // Confraternização: até quando responder e quantos acompanhantes cada um pode levar (null: sem prazo / sem limite).
+  rsvp_until?: string | null; max_extras?: number | null;
 }
 // cover: e-mail de quem cobre a vaga de quem disse "não posso" (vazio ou ausente = ninguém indicado).
 export interface RosterRow { event_id: string; email: string; role: string; status: Answer; reason: string; cover?: string }
-export interface AttendanceRow { event_id: string; email: string; status: Presence; by_admin: boolean; req_status?: "present" | "absent" | null }
+// auto: presença que o app deduziu da confirmação (não existe no banco).
+export interface AttendanceRow { event_id: string; email: string; status: Presence; by_admin: boolean; req_status?: "present" | "absent" | null; auto?: boolean }
 export interface Unavail { email: string; day: string; note: string }
 
 // Dia local "AAAA-MM-DD" de uma data (a agenda pensa no dia de quem está olhando).
@@ -162,6 +165,31 @@ export const CHECKIN_MS = 12 * 3600 * 1000;
 export function canCheckIn(e: Pick<GEvent, "kind" | "starts_at">, now = Date.now()){
   const at = new Date(e.starts_at).getTime();
   return e.kind === "rehearsal" && now >= at - CHECKIN_MS;
+}
+
+// Presença automática: quando a chamada do ensaio fecha, quem confirmou ("Confirmar") e ficou sem marcação vira presente.
+// Quem marcou falta (ou o líder marcou) continua como está. Só vale para ensaios a partir desta data, para não
+// reescrever o histórico de antes. Devolve a lista de presenças com as deduzidas (auto) acrescentadas.
+export const AUTO_PRESENCE_FROM = "2026-12-09T00:00:00-03:00";
+export function withAutoPresence(events: GEvent[], roster: RosterRow[], att: AttendanceRow[], now = Date.now()): AttendanceRow[] {
+  const out = att.slice(), marked = new Set(att.map(a => a.event_id + "|" + a.email));
+  events.forEach(e => {
+    if(e.kind !== "rehearsal" || !callClosed(e, now) || e.starts_at < new Date(AUTO_PRESENCE_FROM).toISOString()) return;
+    roster.filter(r => r.event_id === e.id && r.status === "yes").forEach(r => {
+      const k = e.id + "|" + r.email; if(marked.has(k)) return;
+      marked.add(k); out.push({event_id: e.id, email: r.email, status: "present", by_admin: false, auto: true});
+    });
+  });
+  return out;
+}
+
+// Ensaios que já começaram (2 h, como o resto do Início) com escalados que nunca responderam e ainda sem marcação de
+// presença: o alerta no Início fica até a pessoa resolver. Do mais recente ao mais antigo.
+export function unansweredRehearsals(events: GEvent[], roster: RosterRow[], att: AttendanceRow[], now = Date.now()): {event: GEvent; emails: string[]}[] {
+  return events.filter(e => e.kind === "rehearsal" && new Date(e.starts_at).getTime() + STAY_MS <= now && e.starts_at >= new Date(AUTO_PRESENCE_FROM).toISOString())
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+    .map(e => ({event: e, emails: pendingReplies(roster.filter(r => r.event_id === e.id)).filter(m => !att.some(a => a.event_id === e.id && a.email === m))}))
+    .filter(x => x.emails.length > 0);
 }
 
 // Quem ainda não tem marcação num ensaio que já começou e está com a chamada aberta: o líder avisa
