@@ -727,7 +727,7 @@ function RsvpEditor({who, row, cap, busy, save, clear, hint}: {hint?: string; wh
       <div className="party-guest-list">{names.map((n, i) => <div className={"party-guest" + (removing === i ? " removing" : "")} key={i}>
         <input className="input" maxLength={40} ref={el => { if(el && focusAt.current === i){ focusAt.current = -1; el.focus(); } }} placeholder={t("party.guestName", {n: i + 1})} aria-label={t("party.guestName", {n: i + 1})} aria-busy={busy === k("name" + i)} value={n} disabled={busy !== "" && busy !== k("name" + i)}
           onChange={ev => setNames(ns => ns.map((x, j) => j === i ? ev.target.value : x))} onKeyDown={ev => { if(ev.key === "Enter"){ ev.preventDefault(); if(!saved(names)) save(k("saveg"), who, true, names); } }}/>
-        <button type="button" className="icon-btn sm danger" aria-label={t("party.removeGuest")} disabled={busy !== ""} onClick={async () => {
+        <button type="button" className="icon-btn sm line danger" aria-label={t("party.removeGuest")} disabled={busy !== ""} onClick={async () => {
             const rest = names.filter((_, j) => j !== i);
             // Linha em branco (rascunho) sai direto; com nome, confirma antes.
             // O campo fica em destaque (vermelho) enquanto a pergunta está aberta, para ficar claro qual será removido.
