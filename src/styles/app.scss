@@ -8371,7 +8371,20 @@ dialog.ear-dlg {
 }
 /* O evento é solto dentro do card "Eventos" (sem quadro próprio, para não ser card dentro de card); um traço separa um evento do outro. */
 .events { gap: 0; }
-.event + .event { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+/* Entre um evento e outro vai a linha de gradiente do sistema, de ponta a ponta do card (--bleed) e mais grossa que os traços cinza de dentro do
+   evento (resposta, escala...): assim dá para ver onde um evento acaba e o outro começa. */
+.event + .event { position: relative; margin-top: 32px; padding-top: 32px; }
+.event + .event::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--bleed, 0px));
+  right: calc(-1 * var(--bleed, 0px));
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent-grad);
+  opacity: 0.6;
+}
 .event-link { display: flex; }
 /* Título do evento com o ícone de calendário na frente do texto (só ícone, redondo); o título encurta com reticências e o ícone não encolhe. */
 .event-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -8381,6 +8394,10 @@ dialog.ear-dlg {
 .cal-sum { margin-left: 8px; font-weight: 400; }
 .fold-card:not(.closed) .cal-sum { display: none; }
 .event-menu { align-self: flex-start; margin-left: auto; }
+/* Abrir/fechar o evento: o mesmo caret dos outros recolhíveis (.event-chev, para cima quando aberto). Com o menu ⋯ ao lado, só um dos dois empurra para a direita. */
+.event-toggle { align-self: flex-start; flex: none; }
+.event-menu + .event-toggle { margin-left: 0; }
+.event-top > .event-toggle:not(.event-menu + .event-toggle) { margin-left: auto; }
 @media (max-width: 599px) { .event-link .setlist-url { flex: 1 1 100%; justify-content: center; } }
 .event {
   padding: 0;

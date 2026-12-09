@@ -273,6 +273,8 @@ function Agenda({canEdit}: {canEdit: boolean}){
   const focus = useUI(s => s.eventFocus);
   const [sel, setSel] = useState(() => { const e = g.events.find(x => x.id === focus); return e ? eventDay(e) : ""; });
   const [showPast, setShowPast] = useState(false);
+  // Só um evento fica aberto por vez (abrir um fecha o outro). undefined: ninguém escolheu ainda, então no computador o primeiro vem aberto e no celular todos vêm fechados; null: todos fechados.
+  const [openId, setOpenId] = useState<string | null | undefined>(undefined);
   const byDay = useMemo(() => { const m = new Map<string, GEvent[]>(); g.events.forEach(e => { const k = eventDay(e); m.set(k, [...(m.get(k) || []), e]); }); return m; }, [g.events]);
   const myOff = new Set(g.unavail.filter(u => u.email === me).map(u => u.day));
   const {upcoming, past} = splitEvents(g.events);
@@ -317,7 +319,7 @@ function Agenda({canEdit}: {canEdit: boolean}){
       <div className="card agenda-list">
         <SecHead>{t("group.events")}</SecHead>
         {sel && <DayBar day={sel} off={myOff.has(sel)} canEdit={canEdit} onClear={() => setSel("")}/>}
-        {list.length ? <ul className="events">{list.map(e => <EventCard key={e.id} e={e} canEdit={canEdit}/>)}</ul>
+        {list.length ? <ul className="events">{list.map(e => { const on = (openId === undefined ? (narrow ? null : list[0]?.id) : openId) === e.id; return <EventCard key={e.id} e={e} canEdit={canEdit} collapsible open={on} onToggle={() => setOpenId(on ? null : e.id)}/>; })}</ul>
           : <div className="empty-state"><Icon name="calendar"/><strong>{t(sel ? "group.noEventsDay" : "group.noEvents")}</strong>
             {canEdit && !sel && <span>{t("group.noEventsAdmin")}</span>}</div>}
       </div>
@@ -493,7 +495,9 @@ function AskChange({e, act}: {e: GEvent; act: (key: string, fn: () => Promise<bo
   }}>{t("group.askChange")}</button>;
 }
 
-export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
+// collapsible: na lista da Agenda o evento abre e fecha (quem decide qual está aberto é a lista: open e onToggle); na janela de detalhes fica sempre aberto.
+export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent; canEdit: boolean; collapsible?: boolean; open?: boolean; onToggle?: () => void}){
+  const expanded = !collapsible || !!open;
   const sq = useSquareBadge();
   const g = useGroups(), me = useAuth(s => s.email);
   const [busy, setBusy] = useState(""), [editIn, setEditIn] = useState(false);
@@ -603,11 +607,12 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
         <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
       </div>
       {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}
+      {collapsible && <button type="button" className="icon-btn sm event-toggle" aria-expanded={expanded} aria-label={t(expanded ? "group.eventClose" : "group.eventOpen")} onClick={onToggle}><Icon name="chev" sm className={"event-chev" + (expanded ? " up" : "")}/></button>}
     </div>
     {linkBtn && <div className="event-link">{linkBtn}</div>}
     <span className="event-chips below">{chips}</span>
     </div></div>
-    <div className="event-more">
+    {expanded && <div className="event-more">
       {e.kind === "party" && <PartyRsvp e={e} open={!isPast} canEdit={canEdit} act={act}/>}
       {/* A resposta vem antes da escala: quem abre o evento responde primeiro e depois confere quem vai. */}
       {/* Ensaio que já passou e ainda sem marcação: a pergunta "você estava?" sobe para logo abaixo do cabeçalho (antes ficava no fim do card e ninguém achava). */}
@@ -675,7 +680,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
         {set && <button className="btn ghost sm" onClick={() => openGroupSetlist(set)}><Icon name="music" sm/> {t("group.openSetlist")}</button>}
         {set && <button className="btn ghost sm" onClick={() => openGroupSetlist(set, true)}><Icon name="stage" sm/> {t("medley.stage")}</button>}
       </div>}
-    </div>
+    </div>}
   </li>;
 }
 
