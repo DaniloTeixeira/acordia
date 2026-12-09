@@ -7259,14 +7259,15 @@ dialog.ear-dlg {
 /* Seções de dentro de um card com título (Detalhes, Escala, Observações, Sua resposta do evento; Cadastrar membro e
    a lista de Membros): um ponto no gradiente em vez do traço, e letra menor, para não competirem com o título do card. */
 .event-sec > .people-sub-h,
+.party-sec > .people-sub-h,
 .fold-card-head .people-sub-h,
 .people-card:not(.people-page) .people-sub-h {
   font-size: 0.86rem;
 }
-:is(.event-sec > .people-sub-h, .fold-card-head .people-sub-h, .people-card:not(.people-page) .people-sub-h) > .sec-bar {
+:is(.event-sec > .people-sub-h, .party-sec > .people-sub-h, .fold-card-head .people-sub-h, .people-card:not(.people-page) .people-sub-h) > .sec-bar {
   width: 7px;
 }
-:is(.event-sec > .people-sub-h, .fold-card-head .people-sub-h, .people-card:not(.people-page) .people-sub-h) > .sec-bar::before {
+:is(.event-sec > .people-sub-h, .party-sec > .people-sub-h, .fold-card-head .people-sub-h, .people-card:not(.people-page) .people-sub-h) > .sec-bar::before {
   height: 7px;
   border-radius: 50%;
   /* O meio da linha fica acima do meio das letras minúsculas: desce o ponto um pouco para alinhar com elas. */
