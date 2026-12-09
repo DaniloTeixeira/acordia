@@ -20,7 +20,7 @@ import { reduced } from "../lib/util";
 import { VoiceChip } from "../ui/VoiceChip";
 import { rangeType } from "../lib/voice";
 import { splitRoles, toggleRole, sortRoles, parseRoleSel, selString, toggleSelRole, addSelRole, toggleFav, emptySel, type RoleSel } from "../lib/roles";
-import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
+import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, pendingReplies, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
 import { useGroups, ownsGroup, loadGroups, createGroup, removeGroupPhoto, setGroupRound, addMember, setMemberAdmin, setGroupLeader, setMemberRole, removeMember,
   deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, setRsvp, clearRsvp, type GroupSetlist, type Member, type Group } from "../lib/groups";
 import { useUI, useData, toast, openDialog, confirmDialog, pickLeaderDialog, confirmUnsaved, useUnsaved, go, place, pushTrail } from "../state";
@@ -581,6 +581,7 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
         <button type="button" className="btn sm ghost" disabled={busy === "call:" + email} onClick={async () => { setBusy("call:" + email); const ok = await declineAttendanceChange(e.id, email).finally(() => setBusy("")); if(!ok) toast(t("profile.saveFail")); }}>{t("group.reqDecline")}</button></>}
     </span>;
   };
+  const waWaiting = pendingReplies(roster);
   // Quem não foi escalado fica numa seção embaixo, todos listados (com escala feita ou não), para o líder ver quem ficou de fora; só quem está em pausa some, a menos que haja escala, chamada ou presença marcada.
   const offList = e.kind === "rehearsal" ? g.members.filter(m => isActive(m) && !roster.some(r => r.email === m.email)).sort((a, b) => byName(a.email, b.email)).map(m => ({m, sd: rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m)), here: att.some(a => a.email === m.email && a.status === "present")}))
     .filter(x => x.here || roster.length > 0 || calling || !x.sd.out) : [];
@@ -643,6 +644,11 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
       {/* Cada pessoa: nome e situação em cima, as funções neste evento como chips embaixo. */}
       {/* Ensaio é de todos: quem não foi escalado também aparece (sem resposta a dar), com o selo "Não escalado" (ou "Em pausa"). */}
       {e.kind !== "party" && <div className="event-sec"><SecHead as="h3" className="people-sub-h">{t("group.roster")}{calling && <> <span className="sub">{t("group.attCount", {n: att.filter(a => a.status === "present").length, total: called.length})}</span></>}</SecHead>
+      {/* Aviso do evento no WhatsApp (líder, evento que ainda vai acontecer): chama o grupo e cita quem ainda não respondeu à escala. */}
+      {canEdit && !isPast && !(calling && pending.size > 0) && <div className="att-pending">
+        <span className="sub">{t(waWaiting.length ? "party.waHint" : "group.waEventHint")}</span>
+        <a className="btn sm wa" href={waLink(waEventText(e, waWaiting.map(personName)))} target="_blank" rel="noopener"><Icon name="whatsapp" sm/> {t("group.waAll")}</a>
+      </div>}
       {calling && pending.size > 0 && <div className="att-pending">
         <span className="sub">{t("group.pendingHint", {until})}</span>
         <a className="btn sm wa" href={waLink(waText(e, {names: [...pending].map(personName)}))} target="_blank" rel="noopener"><Icon name="whatsapp" sm/> {t("group.waAll")}</a>
@@ -773,6 +779,13 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
     })}</ul>
     </div>
   </div>;
+}
+
+// Mensagem do WhatsApp que chama o grupo para o culto ou ensaio, com quem ainda não respondeu à escala.
+function waEventText(e: GEvent, waiting: string[]){
+  const d = new Date(e.starts_at);
+  return t("group.waEvent", {what: eventTitle(e), day: longDay(d), time: timeOf(e.starts_at), place: e.place ? " · " + e.place : "", link: location.href.split("#")[0]})
+    + (waiting.length ? " " + t("party.waMissing", {names: new Intl.ListFormat(locale(), {type: "conjunction"}).format(waiting)}) : "");
 }
 
 // Mensagem do WhatsApp para quem ainda não marcou presença: com o nome vai para a pessoa; com a
