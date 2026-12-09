@@ -8497,6 +8497,8 @@ dialog.ear-dlg {
 .party-bar .warn-text, .party-guests .warn-text { color: var(--warn); font-weight: 600; }
 .party-guest { display: flex; align-items: center; gap: 8px; }
 .party-guest .input { flex: 1; min-width: 0; }
+/* X de remover o acompanhante: botão de verdade (fundo e contorno), da altura do campo, em todas as larguras. */
+.party-guest .icon-btn { flex: none; width: 40px; height: 40px; background: var(--surface-2); }
 /* O campo que será removido ganha a borda vermelha (só a borda, discreto): ao passar o mouse no X e enquanto a confirmação está aberta (no toque não há hover). */
 .party-guest .input { transition: border-color var(--t-fast), background var(--t-fast); }
 .party-guest.removing .input,
