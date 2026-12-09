@@ -33,6 +33,7 @@ import { Select } from "../ui/Select";
 import { SKIP_OPEN, StreakChip, useLock, Spin, Avatar, PersonFields, useEmailCheck, pickPhoto, PhoneLink, today, usePeopleFilter, PeopleTools } from "./Account";
 import { DateInput } from "../ui/DateInput";
 import { SecHead } from "../ui/SecHead";
+import { PlaceLink } from "../ui/PlaceLink";
 import { FoldCard } from "../ui/FoldCard";
 import { CardSkeleton } from "../ui/Skeleton";
 import { PhoneInput } from "../ui/PhoneInput";
@@ -162,6 +163,7 @@ function downloadICS(events: GEvent[], name: string){
       e.call_at ? t("group.callAt", {time: timeOf(e.call_at)}) : "",
       set ? t("group.setlist") + ": " + set.name : "",
       roster.length ? rosterByPerson(roster).map(p => (p.roles.length ? sortRoles(p.roles).join(", ") + ": " : "") + personName(p.email)).join("\n") : "",
+      e.place_url ? t("group.placeUrl") + ": " + e.place_url : "",
       e.notes].filter(Boolean).join("\n\n");
     return {id: e.id, title: eventTitle(e) + (gname ? " · " + gname : ""), start: new Date(e.call_at || e.starts_at), place: e.place, description: desc};
   }));
@@ -597,7 +599,7 @@ export function EventCard({e, canEdit}: {e: GEvent; canEdit: boolean}){
       <div className="event-what" ref={sq.what}>
         <span className="event-title"><b>{eventTitle(e)}</b>{calBtn}</span>
         {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip pequeno só aparece quando o evento tem nome próprio. */}
-        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{e.place && " · " + e.place}</span>
+        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{(e.place || e.place_url) && <> · <PlaceLink e={e}/></>}</span>
         <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
       </div>
       {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}
@@ -688,11 +690,23 @@ function RsvpEditor({who, row, cap, busy, save, clear, hint}: {hint?: string; wh
   const focusAt = useRef(-1), [removing, setRemoving] = useState(-1);
   const saved = (ns: string[]) => JSON.stringify(cleanNames(ns)) === JSON.stringify(server);
   const going = !!row?.going, no = !!row && !row.going, k = (s: string) => s + who;
+  // A própria resposta, depois de dada, vira texto + "Alterar resposta" (como no ensaio); os botões só voltam ao tocar no link.
+  // O líder respondendo por outro membro vê sempre os botões.
+  const self = who === "", [changing, setChanging] = useState(false);
+  const pick = async (key: string, to: boolean) => { if((to ? going : no) && self){ setChanging(false); return; } if(!(to ? going : no)){ await save(key, who, to, []); setChanging(false); } };
+  const lead = (hint || (clear && row) || changing) && <span className="sub">{hint}{clear && row && <>{hint && " · "}<button type="button" className="link-btn" disabled={busy !== ""} onClick={clear}>{t("party.clear")}</button></>}
+    {changing && <>{(hint || (clear && row)) && " · "}<button type="button" className="link-btn" onClick={() => setChanging(false)}>{t("common.cancel")}</button></>}</span>;
   return <div className="party-edit">
-    <div className="party-bar">{(hint || (clear && row)) && <span className="sub">{hint}{clear && row && <>{hint && " · "}<button type="button" className="link-btn" disabled={busy !== ""} onClick={clear}>{t("party.clear")}</button></>}</span>}<div className="reply-btns">
-      <button type="button" className={"btn sm reply-yes" + (going ? " on" : "")} aria-pressed={going} aria-busy={busy === k("yes")} disabled={busy !== ""} onClick={() => !going && save(k("yes"), who, true, [])}>{busy === k("yes") ? <Spin/> : <Icon name="check" sm/>} {t("party.go")}</button>
-      <button type="button" className={"btn sm reply-no" + (no ? " on" : "")} aria-pressed={no} aria-busy={busy === k("no")} disabled={busy !== ""} onClick={() => !no && save(k("no"), who, false, [])}>{busy === k("no") ? <Spin/> : <Icon name="x" sm/>} {t("party.notGo")}</button>
-    </div></div>
+    {self && row && !changing && busy === ""
+      ? <div className={"reply-done " + (going ? "yes" : "no")} role="status">
+        {no && <span className="reply-edit-hint">{t("group.replyNoHint")}</span>}
+        <span className="reply-badge"><Icon name={going ? "check" : "x"} sm/> {t(going ? "party.replyYes" : "group.replyNo")}</span>
+        <span className="party-line" aria-hidden="true"/>
+        <button type="button" className="link-btn" onClick={() => setChanging(true)}>{t("group.changeReply")}</button></div>
+      : <div className="party-bar">{lead}<div className="reply-btns">
+      <button type="button" className={"btn sm reply-yes" + (going ? " on" : "")} aria-pressed={going} aria-busy={busy === k("yes")} disabled={busy !== ""} onClick={() => pick(k("yes"), true)}>{busy === k("yes") ? <Spin/> : <Icon name="check" sm/>} {t("party.go")}</button>
+      <button type="button" className={"btn sm reply-no" + (no ? " on" : "")} aria-pressed={no} aria-busy={busy === k("no")} disabled={busy !== ""} onClick={() => pick(k("no"), false)}>{busy === k("no") ? <Spin/> : <Icon name="x" sm/>} {t("party.notGo")}</button>
+    </div></div>}
     {going && <div className="party-guests">
       <div className="party-bar"><span className={"sub" + (saved(names) ? "" : " warn-text")} role="status">{!saved(names) ? t("party.unsaved") : cap >= EXTRAS_MAX ? t("party.extrasHelp") : t("party.extrasCap", {n: cap})}</span>
         <div className="party-btns">

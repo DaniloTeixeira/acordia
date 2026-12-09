@@ -4877,6 +4877,20 @@ a.btn {
   color: var(--accent-hover);
   text-decoration-thickness: 2px;
 }
+/* Local do evento com link do mapa: o mesmo estilo de link, com o pino na frente. */
+.place-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--t-fast);
+}
+@media (hover: hover) {
+  .place-link:hover { color: var(--accent-hover); }
+}
 .link-btn:disabled {
   opacity: 0.55;
   cursor: default;
@@ -8474,6 +8488,11 @@ dialog.ear-dlg {
 .party-edit .link-btn { white-space: nowrap; }
 /* Vou / Não vou na ponta direita, na mesma linha do "Confirmar até" (se não couber, descem juntos para a direita). */
 .party-bar > .reply-btns { margin-left: auto; gap: 14px; }
+/* Resposta dada (selo + "Alterar resposta"): numa linha só, com a linha ligando um ao outro (só na tela larga, como as demais). */
+.party-edit .reply-done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.party-edit .reply-done .reply-edit-hint { flex: 1 1 100%; }
+.party-line { flex: 1; min-width: 16px; }
+@media (min-width: 900px) { .party-line { border-top: 1px solid var(--line); } }
 /* Seções da confraternização (Sua resposta, Quem vai) separadas por uma linha. */
 /* Dentro de cada seção tudo se empilha com o mesmo espaço (12px): título, aviso, botões, chips. Texto de apoio + botão ficam
    numa .party-bar: texto à esquerda, botão à direita (no celular, se não couber, o botão desce para a linha de baixo). */

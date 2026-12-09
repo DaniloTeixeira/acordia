@@ -6,7 +6,7 @@ export type Answer = "pending" | "yes" | "no";
 export type Presence = "present" | "absent" | "excused" | "paused";
 export interface GEvent {
   id: string; group_id: string; kind: EventKind; title: string; starts_at: string; call_at: string | null;
-  place: string; notes: string; setlist_id: string | null; setlist_url?: string; updated_at?: string;
+  place: string; place_url?: string; notes: string; setlist_id: string | null; setlist_url?: string; updated_at?: string;
   // Confraternização: até quando responder e quantos acompanhantes cada um pode levar (null: sem prazo / sem limite).
   rsvp_until?: string | null; max_extras?: number | null;
 }
