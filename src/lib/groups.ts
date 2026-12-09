@@ -122,7 +122,8 @@ export function loadGroups(gid?: string): Promise<void> {
         cloud.rpc("group_people", {gid: cur}),
         cloud.from("group_setlists").select("id,group_id,source_id,name,songs,code,shared_by,updated_at").eq("group_id", cur).order("updated_at", {ascending: false}),
         // Banco ainda sem o link do repertório (antes da migração subir): lê sem ele.
-        cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,rsvp_until,max_extras,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at")
+        cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,place_url,notes,setlist_id,setlist_url,rsvp_until,max_extras,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at")
+          .then(r => r.error ? cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,rsvp_until,max_extras,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at") : r)
           .then(r => r.error ? cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,setlist_url,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at") : r)
           .then(r => r.error ? cloud.from("group_events").select("id,group_id,kind,title,starts_at,call_at,place,notes,setlist_id,updated_at").eq("group_id", cur).gte("starts_at", from).lte("starts_at", to).order("starts_at") : r),
         cloud.from("unavailable").select("email,day,note").gte("day", from.slice(0, 10)),
@@ -351,7 +352,7 @@ export async function listGroupedEmails(): Promise<Set<string> | null> {
 }
 
 
-export interface EventInput { kind: EventKind; title: string; starts_at: string; call_at: string | null; place: string; notes: string; setlist_id: string | null; setlist_url: string; rsvp_until?: string | null; max_extras?: number | null }
+export interface EventInput { kind: EventKind; title: string; starts_at: string; call_at: string | null; place: string; place_url?: string; notes: string; setlist_id: string | null; setlist_url: string; rsvp_until?: string | null; max_extras?: number | null }
 export interface RosterInput { email: string; role: string }
 // Grava o evento e a escala. Quem continua escalado na mesma função mantém a resposta que já deu.
 // dates: com mais de uma, cria um evento igual em cada data (evento repetido).
@@ -374,6 +375,8 @@ export async function saveEvent(gid: string, id: string | null, ev: EventInput, 
       const row = {...ev, ...w, group_id: gid, updated_at: new Date().toISOString()};
       // Prazo e limite só existem na confraternização (banco ainda sem as colunas não pode receber nulos nos outros tipos).
       if(ev.kind !== "party"){ delete row.rsvp_until; delete row.max_extras; }
+      // Banco ainda sem a coluna do link da localização: sem link, grava como antes (com link, falha de verdade).
+      if(!row.place_url) delete row.place_url;
       // Banco ainda sem a coluna do link: sem link, grava como antes; com link, falha de verdade (não perde o link em silêncio).
       const {setlist_url: _url, ...old_row} = row;
       let eid = id;

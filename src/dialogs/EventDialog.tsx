@@ -37,6 +37,8 @@ export function EventDialog({id, day}: DialogProps["event"]){
   // A chegada não tem mais campo: eventos antigos mantêm o valor ao salvar.
   const [call] = useState(ev ? hhmm(ev.call_at) : "");
   const [place, setPlace] = useState(ev?.place || "");
+  // Link da localização (ex.: Google Maps): o local aparece como link na Agenda.
+  const [placeUrl, setPlaceUrl] = useState(ev?.place_url || ""), [placeBad, setPlaceBad] = useState(false);
   const [notes, setNotes] = useState(ev?.notes || "");
   const [setlist, setSetlist] = useState(ev?.setlist_id || "");
   // Link do repertório montado fora do app (ex.: Cifra Club): a equipe abre direto no evento.
@@ -48,7 +50,7 @@ export function EventDialog({id, day}: DialogProps["event"]){
   const [roster, setRoster] = useState<Row[]>(() => ev ? byName(rosterByPerson(g.roster.filter(r => r.event_id === ev.id)).map(p => ({email: p.email, roles: p.roles}))) : []);
   const [busy, setBusy] = useState(false), [inviting, setInviting] = useState(false);
   // Alterado = diferente de quando abriu (voltar ao que era não conta). done: salvou ou cancelou.
-  const snap = () => JSON.stringify([kind, title, date, time, call, place, notes, setlist, url, weeks, roster, until, cap]);
+  const snap = () => JSON.stringify([kind, title, date, time, call, place, placeUrl, notes, setlist, url, weeks, roster, until, cap]);
   const start = useRef<string | null>(null); if(start.current === null) start.current = snap();
   const done = useRef(false), dirty = () => !done.current && snap() !== start.current;
   const form = useRef<HTMLFormElement>(null), rosterEnd = useRef<HTMLDivElement>(null);
@@ -77,9 +79,11 @@ export function EventDialog({id, day}: DialogProps["event"]){
     if(party && until && date && until > date) return toast(t("party.untilBad"));
     const link = !party && url.trim() ? sanitizeUrl(url) : "";
     if(!party && url.trim() && !link){ setUrlBad(true); document.getElementById("event-url")?.focus(); return; }
+    const mapLink = placeUrl.trim() ? sanitizeUrl(placeUrl) : "";
+    if(placeUrl.trim() && !mapLink){ setPlaceBad(true); document.getElementById("event-place-url")?.focus(); return; }
     setBusy(true);
     const callAt = call ? at(date, call) : null;
-    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), notes: notes.trim(), setlist_id: party ? null : setlist || null, setlist_url: link, ...(party ? {rsvp_until: deadlineOf(until), max_extras: cap === "" ? null : +cap} : {})};
+    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), place_url: mapLink, notes: notes.trim(), setlist_id: party ? null : setlist || null, setlist_url: link, ...(party ? {rsvp_until: deadlineOf(until), max_extras: cap === "" ? null : +cap} : {})};
     const n = id || party ? 1 : +weeks;
     const dates = n > 1 ? weekly(starts, n).map((s, i) => ({starts_at: s.toISOString(), call_at: callAt ? new Date(callAt.getFullYear(), callAt.getMonth(), callAt.getDate() + 7 * i, callAt.getHours(), callAt.getMinutes()).toISOString() : null})) : undefined;
     const rows: RosterInput[] = party ? [] : roster.filter(r => r.email).flatMap(r => r.roles.length ? r.roles.map(role => ({email: r.email, role})) : [{email: r.email, role: ""}]);
@@ -106,6 +110,9 @@ export function EventDialog({id, day}: DialogProps["event"]){
           <label className="field"><span>{t("group.time")}</span><input className="input" id="event-time" type="time" required value={time} onChange={e => setTime(e.target.value)}/></label>
           <label className="field"><span>{t("group.place")}</span><input className="input" id="event-place" maxLength={120} placeholder={t("group.placePh")} value={place} onChange={e => setPlace(e.target.value)}/></label>
         </div>
+        <label className="field"><span>{t("group.placeUrl")}</span><input className="input" id="event-place-url" inputMode="url" maxLength={600} autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off"
+          placeholder={t("group.placeUrlPh")} aria-invalid={placeBad} aria-describedby={placeBad ? "event-place-url-err" : undefined} value={placeUrl} onChange={e => { setPlaceUrl(e.target.value); setPlaceBad(false); }}/>
+          {placeBad && <span className="field-error" id="event-place-url-err">{t("group.setlistUrlBad")}</span>}</label>
         {kind === "party" && <div className="event-pair">
           <label className="field"><span>{t("party.untilLabel")}</span><DateInput id="event-until" aria={t("party.untilLabel")} value={until} onChange={setUntil}/><small className="sub">{t("party.untilHelp")}</small></label>
           <label className="field"><span>{t("party.capLabel")}</span><input className="input" id="event-cap" inputMode="numeric" autoComplete="off" maxLength={2} placeholder={t("party.capNone")} value={cap}
