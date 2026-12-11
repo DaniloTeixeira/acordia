@@ -3,7 +3,7 @@
 // Os dados vêm de lib/groups (nuvem) e as regras sem rede de lib/calendar.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGuest, guestDay } from "../lib/guests";
-import { rsvpTotals, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
+import { rsvpTotals, invitedOf, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
 import { t, tn, locale } from "../lib/i18n";
 import * as store from "../lib/store";
 import { useAuth, validEmail, listAllowed, initials, setPersonInfo, setAllowedInfo, type Allowed } from "../lib/cloud";
@@ -464,7 +464,7 @@ function DayBar({day, off, canEdit, onClear}: {day: string; off: boolean; canEdi
 
 // Quadro da data do evento: quadrado com o lado igual à altura do cabeçalho (título, hora e chips).
 // Só com CSS a largura é calculada antes da altura esticar, e o quadro ficava retangular.
-export function useSquareBadge<W extends HTMLElement = HTMLDivElement>(){
+export function useSquareBadge<W extends HTMLElement = HTMLDivElement>(max = Infinity){
   const what = useRef<W>(null), badge = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const w = what.current, b = badge.current; if(!w || !b) return;
@@ -472,7 +472,8 @@ export function useSquareBadge<W extends HTMLElement = HTMLDivElement>(){
     // do CSS) nem que 64px; mede de novo quando o texto muda de tamanho, a tela gira ou a fonte termina de carregar.
     const fit = () => {
       b.style.height = "auto";
-      const h = Math.max(64, Math.ceil(b.getBoundingClientRect().height), Math.ceil(w.getBoundingClientRect().height)) + "px";
+      // max (card da Agenda: 96px): texto alto estreitaria o texto (que ficaria mais alto ainda) e o selo cresceria sem parar até ocupar o card.
+      const h = Math.min(max, Math.max(64, Math.ceil(b.getBoundingClientRect().height), Math.ceil(w.getBoundingClientRect().height))) + "px";
       b.style.width = h; b.style.height = h;
     };
     fit();
@@ -498,7 +499,7 @@ function AskChange({e, act}: {e: GEvent; act: (key: string, fn: () => Promise<bo
 // collapsible: na lista da Agenda o evento abre e fecha (quem decide qual está aberto é a lista: open e onToggle); na janela de detalhes fica sempre aberto.
 export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent; canEdit: boolean; collapsible?: boolean; open?: boolean; onToggle?: () => void}){
   const expanded = !collapsible || !!open;
-  const sq = useSquareBadge();
+  const sq = useSquareBadge(96);
   const g = useGroups(), me = useAuth(s => s.email);
   const [busy, setBusy] = useState(""), [editIn, setEditIn] = useState(false);
   const lock = useLock(), ref = useRef<HTMLLIElement>(null);
@@ -587,28 +588,32 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
     .filter(x => x.here || roster.length > 0 || calling || !x.sd.out) : [];
   // O link do repertório fica no topo do evento, logo abaixo da data: é o que mais se abre, então precisa estar à mão.
   const linkBtn = e.setlist_url && <a className={"btn sm setlist-url " + (set ? "ghost" : "primary")} href={e.setlist_url} target="_blank" rel="noopener noreferrer"><Icon name="link" sm/> {t("group.openSetlistUrl")}</a>;
-  // Adicionar ao calendário (só quem está na escala): só o ícone, na frente do título; a explicação vem num aviso depois do toque (no toque não há dica).
-  const calBtn = mineRows.length > 0 && !isPast && <button type="button" className="icon-btn sm event-cal" aria-label={t("group.addAllToCal")}
-    onClick={ev => { ev.stopPropagation(); downloadICS([e], eventTitle(e)); toast(t("group.addToCalHint")); }}><Icon name="calendar" sm/></button>;
-  // Editar e Excluir ficam no menu "⋯" do cabeçalho (só quem lidera).
-  const adminItems = [{icon: "edit", label: t("common.edit"), onClick: () => openDialog("event", {id: e.id, day: eventDay(e)})},
-    {icon: "trash", label: t("common.delete"), danger: true, onClick: async () => {
+  // Menu "⋯" do cabeçalho: adicionar ao calendário (só quem está na escala e antes do evento; a explicação vem num aviso depois do toque, pois no toque não há dica)
+  // e, para quem lidera, Editar e Excluir.
+  const menuItems = [
+    ...(mineRows.length > 0 && !isPast ? [{icon: "calendar", label: t("group.addAllToCal"), onClick: () => { downloadICS([e], eventTitle(e)); toast(t("group.addToCalHint")); }}] : []),
+    ...(canEdit ? [{icon: "edit", label: t("common.edit"), onClick: () => openDialog("event", {id: e.id, day: eventDay(e)})},
+    {icon: "trash", label: t("common.delete"), danger: true, sep: true, onClick: async () => {
       if(await confirmDialog({title: t("group.deleteEventTitle"), message: t("group.deleteEventMsg", {name: eventTitle(e), day: longDay(d)})})) act("del", () => deleteEvent(e.id), "group.eventDeleted");
-    }}];
+    }}] : [])];
   return <li ref={ref} className={"event " + e.kind}>
     {/* Os dados do evento são o topo do card (sem o título "Detalhes"): um bloco a menos. */}
     <div className="event-sec">
     <div className="event-info">
+    {/* Título, menu e seta ficam acima da data, na largura toda do card; abaixo, a data e o texto (hora, chips, local, "em N dias"). */}
+    <div className="event-title"><b>{eventTitle(e)}</b>
+      {menuItems.length > 0 && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={menuItems}/></span>}
+      {collapsible && <button type="button" className="icon-btn sm event-toggle" aria-expanded={expanded} aria-label={t(expanded ? "group.eventClose" : "group.eventOpen")} onClick={onToggle}><Icon name="chev" sm className={"event-chev" + (expanded ? " up" : "")}/></button>}
+    </div>
     <div className="event-top">
       <span className="date-badge" ref={sq.badge}><small>{fmt({weekday: "short"}).format(d)}</small><b>{d.getDate()}</b><small>{fmt({month: "short"}).format(d)}</small></span>
       <div className="event-what" ref={sq.what}>
-        <span className="event-title"><b>{eventTitle(e)}</b>{calBtn}</span>
         {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip pequeno só aparece quando o evento tem nome próprio. */}
-        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{(e.place || e.place_url) && <> · <PlaceLink e={e}/></>}</span>
+        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}</span>
+        {/* O local ganha linha própria dentro da coluna do texto, alinhado com a hora e o "em N dias". */}
+        {(e.place || e.place_url) && <span className="sub event-place"><PlaceLink e={e}/></span>}
         <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
       </div>
-      {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}
-      {collapsible && <button type="button" className="icon-btn sm event-toggle" aria-expanded={expanded} aria-label={t(expanded ? "group.eventClose" : "group.eventOpen")} onClick={onToggle}><Icon name="chev" sm className={"event-chev" + (expanded ? " up" : "")}/></button>}
     </div>
     {linkBtn && <div className="event-link">{linkBtn}</div>}
     <span className="event-chips below">{chips}</span>
@@ -740,7 +745,7 @@ function RsvpEditor({who, row, cap, busy, save, clear, hint}: {hint?: string; wh
 }
 function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: boolean; act: (key: string, fn: () => Promise<boolean>, ok?: string) => Promise<unknown>}){
   const g = useGroups(), me = useAuth(s => s.email), [busy, setBusy] = useState(""), [editing, setEditing] = useState("");
-  const names = g.members.filter(isActive).map(m => m.email), tot = rsvpTotals(g.rsvp, e.id, names), cap = extrasCap(e), closed = rsvpClosed(e);
+  const names = invitedOf(g.members.filter(isActive).map(m => m.email), g.skips, e.id), tot = rsvpTotals(g.rsvp, e.id, names), cap = extrasCap(e), closed = rsvpClosed(e);
   const rowOf = (m: string) => g.rsvp.find(r => r.event_id === e.id && r.email === m);
   const save: RsvpSave = async (key, who, going, ns) => { if(busy) return; setBusy(key); await act(key, () => setRsvp(e.id, who, going, ns)); setBusy(""); };
   const clear = (m: string) => async () => { setBusy("clear" + m); await act("clear" + m, () => clearRsvp(e.id, m)); setBusy(""); setEditing(""); };
@@ -753,7 +758,7 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
     <div className="party-sec">
     <SecHead as="h3" className="people-sub-h">{t("group.myReply")}</SecHead>
     {e.rsvp_until && !canAnswer && <p className="sub">{t(closed ? "party.closed" : "party.until", {day: shortDay(new Date(e.rsvp_until))})}</p>}
-    {canAnswer ? <RsvpEditor who="" row={rowOf(me)} cap={cap} busy={busy} save={save} hint={e.rsvp_until ? t(closed ? "party.closed" : "party.until", {day: shortDay(new Date(e.rsvp_until))}) : undefined}/> : <p className="sub">{t(open ? "party.closedHint" : "party.over")}</p>}
+    {!names.includes(me) && !canEdit ? <p className="sub">{t("party.notInvited")}</p> : canAnswer ? <RsvpEditor who="" row={rowOf(me)} cap={cap} busy={busy} save={save} hint={e.rsvp_until ? t(closed ? "party.closed" : "party.until", {day: shortDay(new Date(e.rsvp_until))}) : undefined}/> : <p className="sub">{t(open ? "party.closedHint" : "party.over")}</p>}
     </div>
     <div className="party-sec">
     <SecHead as="h3" className="people-sub-h">{t("party.who")}</SecHead>
