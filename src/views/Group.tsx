@@ -604,7 +604,9 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
       <div className="event-what" ref={sq.what}>
         <span className="event-title"><b>{eventTitle(e)}</b>{calBtn}</span>
         {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip pequeno só aparece quando o evento tem nome próprio. */}
-        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{(e.place || e.place_url) && <> · <PlaceLink e={e}/></>}</span>
+        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}</span>
+        {/* O local fica em linha própria: o texto usa a largura toda do bloco, sem quebrar depois da hora. */}
+        {(e.place || e.place_url) && <span className="sub event-place"><PlaceLink e={e}/></span>}
         <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
       </div>
       {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}

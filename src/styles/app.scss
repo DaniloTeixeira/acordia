@@ -4888,6 +4888,8 @@ a.btn {
   text-underline-offset: 2px;
   transition: color var(--t-fast);
 }
+/* Na linha própria do evento, o link ocupa a largura toda (o pino fica à esquerda, o texto quebra só no fim). */
+.event-place .place-link { display: flex; width: 100%; min-width: 0; overflow-wrap: anywhere; }
 @media (hover: hover) {
   .place-link:hover { color: var(--accent-hover); }
 }
