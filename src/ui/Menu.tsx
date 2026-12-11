@@ -6,7 +6,7 @@ import { placeNear, toggler } from "./popover";
 
 export interface MenuItem { icon: string; label: string; onClick: () => void; danger?: boolean; sep?: boolean }
 
-export function Menu({items, aria, className = ""}: {items: MenuItem[]; aria: string; className?: string}){
+export function Menu({items, aria, className = "", popClass = ""}: {items: MenuItem[]; aria: string; className?: string; popClass?: string}){
   const btn = useRef<HTMLButtonElement>(null), pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), byItem = useRef(false);
   // Dentro de uma janela modal a lista vai para dentro dela (fora, a janela deixa tudo inerte).
@@ -50,7 +50,7 @@ export function Menu({items, aria, className = ""}: {items: MenuItem[]; aria: st
   return <>
     <button type="button" ref={btn} className={"icon-btn sm " + className} aria-haspopup="menu" aria-expanded={open} aria-label={aria}
       onPointerDown={tg.onPointerDown} onClick={tg.onClick}><Icon name="more" sm/></button>
-    {host && createPortal(<div ref={pop} className="popover menu-pop" popover="auto" role="menu" onKeyDown={onKey}>
+    {host && createPortal(<div ref={pop} className={"popover menu-pop" + (popClass ? " " + popClass : "")} popover="auto" role="menu" onKeyDown={onKey}>
       {items.map(it => <button key={it.label} type="button" role="menuitem" className={"menu-item" + (it.danger ? " danger" : "") + (it.sep ? " sep" : "")}
         onClick={() => run(it)}><span className="menu-lbl"><Icon name={it.icon} sm/>{it.label}</span></button>)}
     </div>, host)}

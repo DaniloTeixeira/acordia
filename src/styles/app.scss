@@ -4888,8 +4888,6 @@ a.btn {
   text-underline-offset: 2px;
   transition: color var(--t-fast);
 }
-/* Na linha própria do evento, o link ocupa a largura toda (o pino fica à esquerda, o texto quebra só no fim). */
-.event-place .place-link { display: flex; width: 100%; min-width: 0; overflow-wrap: anywhere; }
 @media (hover: hover) {
   .place-link:hover { color: var(--accent-hover); }
 }
@@ -8375,23 +8373,77 @@ dialog.ear-dlg {
 }
 /* O evento é solto dentro do card "Eventos" (sem quadro próprio, para não ser card dentro de card); um traço separa um evento do outro. */
 .events { gap: 0; }
-/* Entre um evento e outro vai a linha de gradiente do sistema, de ponta a ponta do card (--bleed) e mais grossa que os traços cinza de dentro do
-   evento (resposta, escala...): assim dá para ver onde um evento acaba e o outro começa. */
-.event + .event { position: relative; margin-top: 32px; padding-top: 32px; }
-.event + .event::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: calc(-1 * var(--bleed, 0px));
-  right: calc(-1 * var(--bleed, 0px));
-  height: 3px;
-  border-radius: 3px;
-  background: var(--accent-grad);
-  opacity: 0.6;
-}
+/* Entre um evento e outro vai um fio de gradiente do sistema (meio pixel: no mínimo 1 pixel do aparelho) como borda de cima da faixa do
+   cabeçalho do próximo evento (ver .event-head, que já vai de ponta a ponta do card). O primeiro não tem: o título "Eventos" fica acima. */
+.event + .event { margin-top: 20px; }
+.event + .event .event-head { border-top: 0.5px solid transparent; border-image: var(--accent-grad) 1; }
 .event-link { display: flex; }
 /* Título do evento com o ícone de calendário na frente do texto (só ícone, redondo); o título encurta com reticências e o ícone não encolhe. */
 .event-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
+/* Cabeçalho do evento (faixa suave): plaquinha com o ícone do tipo, título, menu e seta. */
+.event-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Vai de ponta a ponta do card (ignora o padding lateral dele, como as seções do evento) e devolve o mesmo recuo ao conteúdo:
+     assim o ícone do tipo fica na vertical da data e a seta na vertical do ⋯, sem margens de ajuste. */
+  margin-inline: calc(-1 * var(--bleed, 0px));
+  padding: 4px var(--bleed, 0px);
+  background: var(--surface-2);
+}
+/* Título numa linha só: encurta com reticências (o ícone e a letra são menores para sobrar espaço). */
+.event-head .event-title { flex: 1; font-size: 0.9rem; }
+.kind-tile .i { width: 15px; height: 15px; }
+.event-head .event-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-head .event-toggle { align-self: center; margin-left: auto; }
+.event-head .event-menu { align-self: center; margin-left: auto; }
+.event-head .event-menu + .event-toggle { margin-left: 0; }
+/* Celular: o menu ⋯ fica no canto direito do corpo do card, ao lado da hora (não disputa espaço com o título); na tela larga fica no cabeçalho. */
+.event-top > .event-menu { align-self: flex-start; margin-left: auto; }
+/* No celular o ⋯ do corpo tem cara de botão (só o fundo suave, sem contorno), para não parecer só três pontinhos soltos. */
+.event-top > .event-menu .icon-btn { background: var(--surface-2); }
+/* Menu do evento: uma linha por opção (o nome comprido "Adicionar ao calendário" não quebra), a lista cresce até caber. */
+.menu-pop.event-menu-pop { width: max-content; min-width: 220px; max-width: calc(100vw - 16px); }
+.event-menu-pop .menu-item .menu-lbl { white-space: nowrap; }
+.kind-tile {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.kind-tile.kind-rehearsal { background: var(--ok-soft); color: var(--ok); }
+.kind-tile.kind-party { background: var(--warn-soft); color: var(--warn); }
+/* Traço vertical entre a data e as linhas, como no protótipo. */
+.event-top .event-what { align-self: stretch; justify-content: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
+.event-what .event-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.event-what .event-line > .i { flex: 0 0 auto; opacity: 0.75; }
+.event-what .event-line > span { min-width: 0; overflow-wrap: break-word; }
+.event-what .event-line .inline-ico { vertical-align: -2px; opacity: 0.75; }
+/* Faixa "sem substituto": largura toda do card, ícone de alerta e seta; toca para ver a escala. */
+.need-banner {
+  @include hover-tint;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  border-radius: var(--r-chip, 12px);
+  background: var(--bad-soft);
+  color: var(--bad);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.need-banner > span { flex: 1; min-width: 0; }
+.need-banner > .i { flex: 0 0 auto; }
 /* Resumo do mês no título do calendário: só com ele fechado. */
 .cal-sum { margin-left: 8px; font-weight: 400; }
 .fold-card:not(.closed) .cal-sum { display: none; }
@@ -8399,9 +8451,7 @@ dialog.ear-dlg {
 /* Abrir/fechar o evento: o mesmo caret dos outros recolhíveis (.event-chev, para cima quando aberto). Com o menu ⋯ ao lado, só um dos dois empurra para a direita. */
 .event-toggle { align-self: flex-start; flex: none; }
 .event-menu + .event-toggle { margin-left: 0; }
-.event-title > .event-toggle:not(.event-menu + .event-toggle) { margin-left: auto; }
-/* Sem o espaço de 10px do .event-info entre o título e a data. */
-.event-info > .event-title { margin-bottom: -10px; }
+.event-head > .event-toggle:not(.event-menu + .event-toggle) { margin-left: auto; }
 .event-title b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 599px) { .event-link .setlist-url { flex: 1 1 100%; justify-content: center; } }
 .event {
@@ -8445,7 +8495,9 @@ dialog.ear-dlg {
 }
 .event-what {
   flex: 1;
-  min-width: 0;
+  /* Piso de largura: sem ele a coluna encolhe, o texto quebra letra por letra e a data quadrada estica junto. Baixo o bastante
+     para data + texto + menu caberem em 360px sem estourar a linha. */
+  min-width: 6rem;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -8469,15 +8521,6 @@ dialog.ear-dlg {
   .event-chips.below { margin-top: 0; }
   .event-chips.below .chip { flex: 1 1 auto; justify-content: center; text-align: center; }
   .event-chips.below .chip.role { flex: 0 0 auto; }
-}
-/* Tipo do evento: chip pequeno na frente da hora (só texto, não é clicável). */
-.event-what .sub .chip.kind-chip {
-  min-height: 0;
-  padding: 1px 8px;
-  margin-right: 6px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  vertical-align: 1px;
 }
 .chip.kind-rehearsal {
   background: var(--ok-soft);
