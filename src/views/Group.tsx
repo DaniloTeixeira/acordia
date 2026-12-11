@@ -541,7 +541,6 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
     {set && <span className="chip"><Icon name="music" sm/> {set.name}</span>}
     {e.kind === "rehearsal" && myAtt?.status === "present" && <span className="chip st-here"><Icon name="check" sm/> {t("group.att.present")}</span>}
     {e.kind === "rehearsal" && myAtt?.status === "absent" && <span className="chip st-no"><Icon name="x" sm/> {t("group.att.absent")}</span>}
-    {canEdit && needs.length > 0 && !isPast && <span className="chip st-no">{tn("group.needSub", needs.length)}</span>}
     {pendingCheckIn(e, [me], g.attendance).length > 0 && <span className="chip st-pending"><Icon name="dot" sm/> {t("group.att.pending")}</span>}
   </>;
   // Chamada (só líderes): a partir da hora do ensaio (não antes), o chip de resposta de cada pessoa vira uma lista com Presente, Falta e Pausa.
@@ -582,36 +581,48 @@ export function EventCard({e, canEdit, collapsible, open, onToggle}: {e: GEvent;
     </span>;
   };
   const waWaiting = pendingReplies(roster);
+  // Pessoas no cabeçalho: na escala (culto e ensaio) ou, na confraternização, quem vai mais os acompanhantes.
+  const headCount = e.kind === "party" ? rsvpTotals(g.rsvp, e.id, g.members.filter(isActive).map(m => m.email)).total : new Set(roster.map(r => r.email)).size;
+  // A faixa de "sem substituto" leva à escala: abre o evento (se fechado) e rola até a lista de pessoas.
+  const goRoster = () => {
+    if(!expanded) onToggle?.();
+    setTimeout(() => ref.current?.querySelector(".roster-tbl, .roster")?.scrollIntoView({block: "center", behavior: reduced() ? "auto" : "smooth"}), expanded ? 0 : 150);
+  };
   // Quem não foi escalado fica numa seção embaixo, todos listados (com escala feita ou não), para o líder ver quem ficou de fora; só quem está em pausa some, a menos que haja escala, chamada ou presença marcada.
   const offList = e.kind === "rehearsal" ? g.members.filter(m => isActive(m) && !roster.some(r => r.email === m.email)).sort((a, b) => byName(a.email, b.email)).map(m => ({m, sd: rehearsalStanding(m.email, g.events, g.attendance, Date.now(), outMark(m)), here: att.some(a => a.email === m.email && a.status === "present")}))
     .filter(x => x.here || roster.length > 0 || calling || !x.sd.out) : [];
   // O link do repertório fica no topo do evento, logo abaixo da data: é o que mais se abre, então precisa estar à mão.
   const linkBtn = e.setlist_url && <a className={"btn sm setlist-url " + (set ? "ghost" : "primary")} href={e.setlist_url} target="_blank" rel="noopener noreferrer"><Icon name="link" sm/> {t("group.openSetlistUrl")}</a>;
-  // Adicionar ao calendário (só quem está na escala): só o ícone, na frente do título; a explicação vem num aviso depois do toque (no toque não há dica).
-  const calBtn = mineRows.length > 0 && !isPast && <button type="button" className="icon-btn sm event-cal" aria-label={t("group.addAllToCal")}
-    onClick={ev => { ev.stopPropagation(); downloadICS([e], eventTitle(e)); toast(t("group.addToCalHint")); }}><Icon name="calendar" sm/></button>;
+  // Adicionar ao calendário (só quem está na escala): item do menu ⋯, que também abre para quem não lidera; a explicação vem num aviso depois do toque.
+  const calItem = mineRows.length > 0 && !isPast ? [{icon: "calendar", label: t("group.addAllToCal"), onClick: () => { downloadICS([e], eventTitle(e)); toast(t("group.addToCalHint")); }}] : [];
   // Editar e Excluir ficam no menu "⋯" do cabeçalho (só quem lidera).
-  const adminItems = [{icon: "edit", label: t("common.edit"), onClick: () => openDialog("event", {id: e.id, day: eventDay(e)})},
-    {icon: "trash", label: t("common.delete"), danger: true, onClick: async () => {
+  const adminItems = !canEdit ? [] : [{icon: "edit", label: t("common.edit"), onClick: () => openDialog("event", {id: e.id, day: eventDay(e)})},
+    {icon: "trash", label: t("common.delete"), danger: true, sep: true, onClick: async () => {
       if(await confirmDialog({title: t("group.deleteEventTitle"), message: t("group.deleteEventMsg", {name: eventTitle(e), day: longDay(d)})})) act("del", () => deleteEvent(e.id), "group.eventDeleted");
     }}];
+  const menuItems = [...calItem, ...adminItems], menuNarrow = useMedia("(max-width: 899px)");
   return <li ref={ref} className={"event " + e.kind}>
     {/* Os dados do evento são o topo do card (sem o título "Detalhes"): um bloco a menos. */}
     <div className="event-sec">
     <div className="event-info">
+    <div className="event-head">
+      <span className={"kind-tile kind-" + e.kind}><Icon name={e.kind === "party" ? "party" : e.kind === "rehearsal" ? "music" : "mic"}/></span>
+      <span className="event-title"><b>{eventTitle(e)}</b></span>
+      {!menuNarrow && menuItems.length > 0 && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={menuItems} popClass="event-menu-pop"/></span>}
+      {collapsible && <button type="button" className="icon-btn sm event-toggle" aria-expanded={expanded} aria-label={t(expanded ? "group.eventClose" : "group.eventOpen")} onClick={onToggle}><Icon name="chev" sm className={"event-chev" + (expanded ? " up" : "")}/></button>}
+    </div>
     <div className="event-top">
       <span className="date-badge" ref={sq.badge}><small>{fmt({weekday: "short"}).format(d)}</small><b>{d.getDate()}</b><small>{fmt({month: "short"}).format(d)}</small></span>
       <div className="event-what" ref={sq.what}>
-        <span className="event-title"><b>{eventTitle(e)}</b>{calBtn}</span>
-        {/* Sem título (ou com título igual ao tipo), o tipo já é o título: o chip pequeno só aparece quando o evento tem nome próprio. */}
-        <span className="sub">{e.title && e.title.trim().toLowerCase() !== t("group.kind." + e.kind).toLowerCase() && <span className={"chip kind-chip kind-" + e.kind}>{t("group.kind." + e.kind)}</span>}{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}{(e.place || e.place_url) && <> · <PlaceLink e={e}/></>}</span>
-        <span className="sub">{relDay(e.starts_at)}{roster.length > 0 && " · " + tn("group.people", new Set(roster.map(r => r.email)).size)}</span>
+        <span className="sub event-line"><Icon name="clock" sm/><span>{timeOf(e.starts_at)}{e.call_at && " · " + t("group.callAt", {time: timeOf(e.call_at)})}</span></span>
+        {(e.place || e.place_url) && <span className="sub event-line"><Icon name="pin" sm/><span><PlaceLink e={e} noIcon/></span></span>}
+        {headCount > 0 && <span className="sub event-line"><Icon name="users" sm/><span>{tn("group.people", headCount)}</span></span>}
       </div>
-      {canEdit && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={adminItems}/></span>}
-      {collapsible && <button type="button" className="icon-btn sm event-toggle" aria-expanded={expanded} aria-label={t(expanded ? "group.eventClose" : "group.eventOpen")} onClick={onToggle}><Icon name="chev" sm className={"event-chev" + (expanded ? " up" : "")}/></button>}
+      {menuNarrow && menuItems.length > 0 && <span className="event-menu" onClick={ev => ev.stopPropagation()}><Menu aria={t("common.more")} items={menuItems} popClass="event-menu-pop"/></span>}
     </div>
     {linkBtn && <div className="event-link">{linkBtn}</div>}
     <span className="event-chips below">{chips}</span>
+    {canEdit && needs.length > 0 && !isPast && <button type="button" className="need-banner" onClick={goRoster}><Icon name="alert" sm/><span>{tn("group.needSub", needs.length)}</span><Icon name="chev" sm className="chev-right"/></button>}
     </div></div>
     {expanded && <div className="event-more">
       {e.kind === "party" && <PartyRsvp e={e} open={!isPast} canEdit={canEdit} act={act}/>}

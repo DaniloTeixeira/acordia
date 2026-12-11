@@ -3,8 +3,8 @@
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
 
-export function PlaceLink({e}: {e: {place: string; place_url?: string}}){
+export function PlaceLink({e, noIcon}: {e: {place: string; place_url?: string}; noIcon?: boolean}){
   if(!e.place && !e.place_url) return null;
   if(!e.place_url) return <>{e.place}</>;
-  return <a className="place-link" href={e.place_url} target="_blank" rel="noopener noreferrer" onClick={ev => ev.stopPropagation()}><Icon name="pin" sm/> {e.place || t("group.mapOpen")}</a>;
+  return <a className="place-link" href={e.place_url} target="_blank" rel="noopener noreferrer" onClick={ev => ev.stopPropagation()}>{!noIcon && <><Icon name="pin" sm/> </>}{e.place || t("group.mapOpen")}</a>;
 }
