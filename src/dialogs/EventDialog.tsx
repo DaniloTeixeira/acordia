@@ -57,7 +57,8 @@ export function EventDialog({id, day}: DialogProps["event"]){
   // Ao abrir a Escala, rola a janela até o fim dela (a lista e os botões de escalar e convidar ficam embaixo dos detalhes).
   const toEnd = () => requestAnimationFrame(() => rosterEnd.current?.scrollIntoView({block: "end", behavior: reduced() ? "auto" : "smooth"}));
   // Evento novo sempre abre os Detalhes (é onde se preenche); ao editar, só na tela larga (no celular ficam a um toque).
-  const wide = !id || window.matchMedia("(min-width: 900px)").matches;
+  // Confraternização não tem escala: os Detalhes são a janela inteira, então abrem sempre.
+  const wide = !id || kind === "party" || window.matchMedia("(min-width: 900px)").matches;
   const starts = date && time ? at(date, time) : null;
   const probe: Pick<GEvent, "id" | "starts_at"> = {id: id || "new", starts_at: (starts || new Date()).toISOString()};
   const load = monthLoad(date || dayKey(new Date()), g.events, g.roster);
