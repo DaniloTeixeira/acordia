@@ -8,7 +8,7 @@ import { cleanRange, type VoiceRange } from "./voice";
 import { cloud, useAuth, validBirthday, cleanPhone, uploadPhoto, cleanPhotos } from "./cloud";
 import { ROLES_MAX } from "./roles";
 import { splitGuests, guestUntil, extendedUntil, guestGone } from "./guests";
-import { cleanNames, type RsvpRow } from "./rsvp";
+import { cleanNames, type RsvpRow, type SkipRow } from "./rsvp";
 import { unseenJoins, type JoinNotice } from "./notices";
 import { toast } from "../state";
 import { t } from "./i18n";
@@ -29,10 +29,10 @@ export interface GroupSetlist { id: string; group_id: string; source_id: string;
 // gone: convidados de um evento que já passou do prazo (fora das listas; o nome ainda aparece no histórico).
 interface GroupState {
   groups: Group[]; people: Person[]; gid: string; members: Member[]; gone: Member[]; setlists: GroupSetlist[]; events: GEvent[]; learn: LearnItem[];
-  roster: RosterRow[]; attendance: AttendanceRow[]; unavail: Unavail[]; rsvp: RsvpRow[];
+  roster: RosterRow[]; attendance: AttendanceRow[]; unavail: Unavail[]; rsvp: RsvpRow[]; skips: SkipRow[];
   loading: boolean; error: boolean; loaded: boolean;
 }
-const EMPTY: GroupState = {groups: [], people: [], gid: "", members: [], gone: [], setlists: [], events: [], learn: [], roster: [], attendance: [], unavail: [], rsvp: [], loading: false, error: false, loaded: false};
+const EMPTY: GroupState = {groups: [], people: [], gid: "", members: [], gone: [], setlists: [], events: [], learn: [], roster: [], attendance: [], unavail: [], rsvp: [], skips: [], loading: false, error: false, loaded: false};
 export const useGroups = create<GroupState>(() => ({...EMPTY}));
 
 // ---------- cópia no aparelho ----------
@@ -45,7 +45,7 @@ function saveCache(){
 function loadCache(){
   try{
     const v = JSON.parse(localStorage.getItem(CACHE) || "null");
-    if(v && v.email === useAuth.getState().email){ delete v.email; useGroups.setState({learn: [], people: [], rsvp: [], ...v, loading: false, error: false}); }
+    if(v && v.email === useAuth.getState().email){ delete v.email; useGroups.setState({learn: [], people: [], rsvp: [], skips: [], ...v, loading: false, error: false}); }
   }catch(e){ /* cópia estragada: ignora */ }
 }
 // Ao sair da conta (ou perder o acesso), a agenda desta pessoa sai do aparelho. Enquanto a sessão
@@ -151,12 +151,15 @@ export function loadGroups(gid?: string): Promise<void> {
         roster = roster.concat(r.data as RosterRow[]); attendance = attendance.concat(a.data as AttendanceRow[]);
       }
       // Confirmações das confraternizações. Banco ainda sem a tabela (antes da migração subir): segue sem elas.
-      let rsvp: RsvpRow[] = [];
+      let rsvp: RsvpRow[] = [], skips: SkipRow[] = [];
       const pids = (evs.data as GEvent[]).filter(e => e.kind === "party").map(e => e.id);
       if(pids.length){
         const rr = await cloud.from("event_rsvp").select("event_id,email,going,extras,names:guest_names").in("event_id", pids)
           .then(r => r.error ? cloud.from("event_rsvp").select("event_id,email,going,extras").in("event_id", pids) : r);
         rsvp = rr.error ? useGroups.getState().rsvp.filter(x => pids.includes(x.event_id)) : rr.data as RsvpRow[];
+        // Quem o líder tirou da lista de convidados. Banco ainda sem a tabela: todo mundo segue convidado.
+        const sk = await cloud.from("event_skip").select("event_id,email").in("event_id", pids);
+        skips = sk.error ? useGroups.getState().skips.filter(x => pids.includes(x.event_id)) : sk.data as SkipRow[];
       }
       // Extensão vocal de cada um (perfil). Banco ainda sem as colunas (antes da migração subir): segue sem ela.
       const emails = (mem.data as {email: string}[]).map(m => m.email);
@@ -178,7 +181,7 @@ export function loadGroups(gid?: string): Promise<void> {
       if(my !== seq) return;
       // Falhou a leitura da lista: mantém a que já estava na tela (se for deste grupo).
       const learn = lrn.error ? useGroups.getState().learn.filter(x => x.group_id === cur) : lrn.data as LearnItem[];
-      useGroups.setState({groups, people: others, gid: cur, members, gone, setlists: sets.data as GroupSetlist[], events: evs.data as GEvent[], learn, roster, attendance: withAutoPresence(evs.data as GEvent[], roster, attendance), rsvp,
+      useGroups.setState({groups, people: others, gid: cur, members, gone, setlists: sets.data as GroupSetlist[], events: evs.data as GEvent[], learn, roster, attendance: withAutoPresence(evs.data as GEvent[], roster, attendance), rsvp, skips,
         unavail: un.data as Unavail[], loading: false, error: false, loaded: true});
       saveCache();
       announceJoins(cur, groups.find(x => x.id === cur)?.name || "");
@@ -360,7 +363,7 @@ export interface RosterInput { email: string; role: string }
 export const setOnRoster = (eventId: string, email: string, roles: string[] | null) => roles
   ? run(() => cloud.from("event_roster").insert(roles.map(role => ({event_id: eventId, email, role}))))
   : run(() => cloud.from("event_roster").delete().eq("event_id", eventId).eq("email", email));
-export async function saveEvent(gid: string, id: string | null, ev: EventInput, roster: RosterInput[], dates?: {starts_at: string; call_at: string | null}[]){
+export async function saveEvent(gid: string, id: string | null, ev: EventInput, roster: RosterInput[], dates?: {starts_at: string; call_at: string | null}[], skipped: string[] = []){
   try{
     const clean = roster.filter(r => r.email).map(r => ({email: r.email, role: r.role.trim().slice(0, 40)}));
     const unique = [...new Map(clean.map(r => [r.email + "|" + r.role, r])).values()];
@@ -399,6 +402,13 @@ export async function saveEvent(gid: string, id: string | null, ev: EventInput, 
         return {event_id: eid, email: r.email, role: r.role, ...(had ? {status: had.status, reason: had.reason, ...(had.cover ? {covered_by: had.cover} : {})} : {})};
       });
       if(fresh.length){ const {error} = await cloud.from("event_roster").insert(fresh); if(error) return false; }
+      // Confraternização: troca a lista de dispensados (só mexe na tabela quando algo mudou).
+      if(ev.kind === "party"){
+        const was = useGroups.getState().skips.filter(s => s.event_id === eid).map(s => s.email);
+        const off = was.filter(m => !skipped.includes(m)), add = skipped.filter(m => !was.includes(m));
+        if(off.length){ const {error} = await cloud.from("event_skip").delete().eq("event_id", eid).in("email", off); if(error) return false; }
+        if(add.length){ const {error} = await cloud.from("event_skip").insert(add.map(email => ({event_id: eid, email}))); if(error) return false; }
+      }
     }
     await loadGroups(gid);
     return true;

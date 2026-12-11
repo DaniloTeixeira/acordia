@@ -52,3 +52,10 @@ test("acompanhante sem nome não é salvo", () => {
   assert.deepEqual(cleanNames(["x".repeat(60)]), ["x".repeat(40)]);
   assert.equal(cleanNames(Array.from({length: 30}, (_, i) => "n" + i)).length, 20);
 });
+
+test("convidados: por padrão todos; quem o líder tirou sai, só deste evento", async () => {
+  const { invitedOf } = await import("../src/lib/rsvp");
+  const skips = [{event_id: "e1", email: "b@x.com"}, {event_id: "e2", email: "a@x.com"}];
+  assert.deepEqual(invitedOf(["a@x.com", "b@x.com"], skips, "e1"), ["a@x.com"]);
+  assert.deepEqual(invitedOf(["a@x.com", "b@x.com"], [], "e1"), ["a@x.com", "b@x.com"]);
+});

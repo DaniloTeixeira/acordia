@@ -48,9 +48,11 @@ export function EventDialog({id, day}: DialogProps["event"]){
   const [until, setUntil] = useState(ev?.rsvp_until ? dayKey(new Date(ev.rsvp_until)) : ""), [cap, setCap] = useState(ev?.max_extras == null ? "" : String(ev.max_extras));
   // Uma linha por pessoa, com as funções dela neste evento; ao salvar vira uma linha por função.
   const [roster, setRoster] = useState<Row[]>(() => ev ? byName(rosterByPerson(g.roster.filter(r => r.event_id === ev.id)).map(p => ({email: p.email, roles: p.roles}))) : []);
+  // Confraternização: quem o líder tirou da lista de convidados (por padrão todo membro ativo é convidado).
+  const [out, setOut] = useState<string[]>(() => ev ? g.skips.filter(s => s.event_id === ev.id).map(s => s.email) : []);
   const [busy, setBusy] = useState(false), [inviting, setInviting] = useState(false);
   // Alterado = diferente de quando abriu (voltar ao que era não conta). done: salvou ou cancelou.
-  const snap = () => JSON.stringify([kind, title, date, time, call, place, placeUrl, notes, setlist, url, weeks, roster, until, cap]);
+  const snap = () => JSON.stringify([kind, title, date, time, call, place, placeUrl, notes, setlist, url, weeks, roster, until, cap, out]);
   const start = useRef<string | null>(null); if(start.current === null) start.current = snap();
   const done = useRef(false), dirty = () => !done.current && snap() !== start.current;
   const form = useRef<HTMLFormElement>(null), rosterEnd = useRef<HTMLDivElement>(null);
@@ -59,6 +61,7 @@ export function EventDialog({id, day}: DialogProps["event"]){
   // Evento novo sempre abre os Detalhes (é onde se preenche); ao editar, só na tela larga (no celular ficam a um toque).
   // Confraternização não tem escala: os Detalhes são a janela inteira, então abrem sempre.
   const wide = !id || kind === "party" || window.matchMedia("(min-width: 900px)").matches;
+  const people = g.members.filter(isActive).map(m => m.email).sort((a, b) => personName(a).localeCompare(personName(b))), invited = people.filter(m => !out.includes(m));
   const starts = date && time ? at(date, time) : null;
   const probe: Pick<GEvent, "id" | "starts_at"> = {id: id || "new", starts_at: (starts || new Date()).toISOString()};
   const load = monthLoad(date || dayKey(new Date()), g.events, g.roster);
@@ -88,7 +91,7 @@ export function EventDialog({id, day}: DialogProps["event"]){
     const n = id || party ? 1 : +weeks;
     const dates = n > 1 ? weekly(starts, n).map((s, i) => ({starts_at: s.toISOString(), call_at: callAt ? new Date(callAt.getFullYear(), callAt.getMonth(), callAt.getDate() + 7 * i, callAt.getHours(), callAt.getMinutes()).toISOString() : null})) : undefined;
     const rows: RosterInput[] = party ? [] : roster.filter(r => r.email).flatMap(r => r.roles.length ? r.roles.map(role => ({email: r.email, role})) : [{email: r.email, role: ""}]);
-    const ok = await saveEvent(g.gid, id, input, rows, dates).finally(() => setBusy(false));
+    const ok = await saveEvent(g.gid, id, input, rows, dates, party ? out : []).finally(() => setBusy(false));
     if(!ok) return toast(t("profile.saveFail"));
     toast(n > 1 ? tn("group.eventsCreated", n) : t("group.eventSaved"));
     done.current = true;
@@ -132,6 +135,16 @@ export function EventDialog({id, day}: DialogProps["event"]){
           {urlBad && <span className="field-error" id="event-url-err">{t("group.setlistUrlBad")}</span>}</label></>}
         <label className="field"><span>{t(kind === "party" ? "party.notes" : "group.notes")}</span><textarea className="input" id="event-notes" rows={3} maxLength={1000} placeholder={t(kind === "party" ? "party.notesPh" : "group.notesPh")} value={notes} onChange={e => setNotes(e.target.value)}/></label>
         </FoldCard>
+
+        {kind === "party" && <FoldCard id="event-guests" title={t("party.guests")} aside={<span className="sub">{invited.length}/{people.length}</span>} defaultOpen boxed>
+          <p className="sub">{t("party.guestsHelp")}</p>
+          <div className="role-chips" role="group" aria-label={t("party.guests")}>{people.map(m =>
+            <button type="button" key={m} className="role-chip" aria-pressed={!out.includes(m)} onClick={() => setOut(o => o.includes(m) ? o.filter(x => x !== m) : [...o, m])}>{personName(m)}</button>)}</div>
+          <div className="roster-add">
+            <button type="button" className="btn soft sm" disabled={!out.length} onClick={() => setOut([])}><Icon name="users" sm/> {t("party.pickAll")}</button>
+            <button type="button" className="btn ghost sm" disabled={out.length >= people.length} onClick={() => setOut(people)}>{t("party.pickNone")}</button>
+          </div>
+        </FoldCard>}
 
         {kind !== "party" && <FoldCard id="event-roster" onToggle={open => { if(open) toEnd(); }} title={t("group.roster")} aside={<span className="sub">{tn("group.people", roster.filter(r => r.email).length)}</span>} defaultOpen boxed
           after={<>

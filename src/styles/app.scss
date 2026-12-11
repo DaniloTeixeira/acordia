@@ -5064,6 +5064,7 @@ a.btn {
   stroke: url(#g-logo);
 }
 .menu-item .menu-lbl {
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -8391,8 +8392,6 @@ dialog.ear-dlg {
 .event-link { display: flex; }
 /* Título do evento com o ícone de calendário na frente do texto (só ícone, redondo); o título encurta com reticências e o ícone não encolhe. */
 .event-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.event-title .event-cal { flex: 0 0 auto; margin: -4px 0; color: var(--accent); }
-.event-title .event-cal:hover:where(:not(:disabled)) { color: var(--accent); }
 /* Resumo do mês no título do calendário: só com ele fechado. */
 .cal-sum { margin-left: 8px; font-weight: 400; }
 .fold-card:not(.closed) .cal-sum { display: none; }
@@ -8400,7 +8399,10 @@ dialog.ear-dlg {
 /* Abrir/fechar o evento: o mesmo caret dos outros recolhíveis (.event-chev, para cima quando aberto). Com o menu ⋯ ao lado, só um dos dois empurra para a direita. */
 .event-toggle { align-self: flex-start; flex: none; }
 .event-menu + .event-toggle { margin-left: 0; }
-.event-top > .event-toggle:not(.event-menu + .event-toggle) { margin-left: auto; }
+.event-title > .event-toggle:not(.event-menu + .event-toggle) { margin-left: auto; }
+/* Sem o espaço de 10px do .event-info entre o título e a data. */
+.event-info > .event-title { margin-bottom: -10px; }
+.event-title b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 599px) { .event-link .setlist-url { flex: 1 1 100%; justify-content: center; } }
 .event {
   padding: 0;
