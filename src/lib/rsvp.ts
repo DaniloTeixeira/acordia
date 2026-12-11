@@ -3,6 +3,9 @@
 // names: um item por acompanhante (vazio quando a pessoa não disse o nome); extras é quantos são.
 export interface RsvpRow { event_id: string; email: string; going: boolean; extras: number; names?: string[] }
 export const EXTRAS_MAX = 20;
+// Quem o líder tirou da lista de convidados de um evento (por padrão todo membro ativo é convidado).
+export interface SkipRow { event_id: string; email: string }
+export const invitedOf = (members: string[], skips: SkipRow[], eventId: string) => members.filter(m => !skips.some(s => s.event_id === eventId && s.email === m));
 
 // Acompanhantes válidos: inteiro de 0 a EXTRAS_MAX (qualquer outra coisa vira 0).
 export const cleanExtras = (n: unknown) => { const v = Math.floor(Number(n)); return Number.isFinite(v) ? Math.min(Math.max(v, 0), EXTRAS_MAX) : 0; };
