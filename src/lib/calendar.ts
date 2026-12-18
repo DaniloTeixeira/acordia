@@ -9,6 +9,8 @@ export interface GEvent {
   place: string; place_url?: string; notes: string; setlist_id: string | null; setlist_url?: string; updated_at?: string;
   // Confraternização: até quando responder e quantos acompanhantes cada um pode levar (null: sem prazo / sem limite).
   rsvp_until?: string | null; max_extras?: number | null;
+  // Confraternização: valor por pessoa do rateio (null: sem rateio).
+  cost_per_person?: number | null;
 }
 // cover: e-mail de quem cobre a vaga de quem disse "não posso" (vazio ou ausente = ninguém indicado).
 export interface RosterRow { event_id: string; email: string; role: string; status: Answer; reason: string; cover?: string }

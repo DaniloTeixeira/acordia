@@ -3,7 +3,7 @@
 // Os dados vêm de lib/groups (nuvem) e as regras sem rede de lib/calendar.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGuest, guestDay } from "../lib/guests";
-import { rsvpTotals, invitedOf, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
+import { rsvpTotals, costTotals, owedBy, money, invitedOf, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
 import { t, tn, locale } from "../lib/i18n";
 import * as store from "../lib/store";
 import { useAuth, validEmail, listAllowed, initials, setPersonInfo, setAllowedInfo, type Allowed } from "../lib/cloud";
@@ -22,7 +22,7 @@ import { rangeType } from "../lib/voice";
 import { splitRoles, toggleRole, sortRoles, parseRoleSel, selString, toggleSelRole, addSelRole, toggleFav, emptySel, type RoleSel } from "../lib/roles";
 import { monthGrid, dayKey, eventDay, splitEvents, canCheckIn, pendingCheckIn, pendingReplies, waLink, waNumber, CHECKIN_MS, attendanceRate, rehearsalStanding, MISS_LIMIT, COMEBACK, monthLoad, toICS, rosterByPerson, soundOnly, needsCover, maskPhone, capFirst, type GEvent, type Presence } from "../lib/calendar";
 import { useGroups, ownsGroup, loadGroups, createGroup, removeGroupPhoto, setGroupRound, addMember, setMemberAdmin, setGroupLeader, setMemberRole, removeMember,
-  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, setRsvp, clearRsvp, type GroupSetlist, type Member, type Group } from "../lib/groups";
+  deleteEvent, respond, setCover, setMyRoles, checkIn, setMyAttendance, markAttendance, requestAttendanceChange, declineAttendanceChange, setUnavailable, personName, voiceOf, personPhoto, amGroupAdmin, amGroupLeader, setMemberOut, outMark, isActive, setMemberActive, makeMember, setRsvp, clearRsvp, setPaid, type GroupSetlist, type Member, type Group } from "../lib/groups";
 import { useUI, useData, toast, openDialog, confirmDialog, pickLeaderDialog, confirmUnsaved, useUnsaved, go, place, pushTrail } from "../state";
 import { Icon } from "../ui/Icon";
 import { Menu } from "../ui/Menu";
@@ -754,6 +754,9 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
   const g = useGroups(), me = useAuth(s => s.email), [busy, setBusy] = useState(""), [editing, setEditing] = useState("");
   const names = invitedOf(g.members.filter(isActive).map(m => m.email), g.skips, e.id), tot = rsvpTotals(g.rsvp, e.id, names), cap = extrasCap(e), closed = rsvpClosed(e);
   const rowOf = (m: string) => g.rsvp.find(r => r.event_id === e.id && r.email === m);
+  // Rateio: só o líder (ou admin do app) marca quem pagou; os outros só veem.
+  const cost = e.cost_per_person, ct = costTotals(g.rsvp, g.paid, cost, e.id, names), isPaid = (m: string) => g.paid.some(p => p.event_id === e.id && p.email === m), leader = amGroupLeader();
+  const togglePaid = (m: string) => async () => { if(busy) return; setBusy("paid" + m); await act("paid" + m, () => setPaid(e.id, m, !isPaid(m))); setBusy(""); };
   const save: RsvpSave = async (key, who, going, ns) => { if(busy) return; setBusy(key); await act(key, () => setRsvp(e.id, who, going, ns)); setBusy(""); };
   const clear = (m: string) => async () => { setBusy("clear" + m); await act("clear" + m, () => clearRsvp(e.id, m)); setBusy(""); setEditing(""); };
   const byName = (a: string, b: string) => personName(a).localeCompare(personName(b), locale(), {sensitivity: "base"});
@@ -771,6 +774,9 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
     <SecHead as="h3" className="people-sub-h">{t("party.who")}</SecHead>
     <div className="party-totals"><span className="chip st-yes">{tn("party.going", tot.going)}</span><span className="chip">{tn("party.extrasN", tot.extras)}</span>
       <span className="chip kind-party"><Icon name="users" sm/> {t("party.total", {n: tot.total})}</span></div>
+    {cost ? <div className="party-totals"><span className="chip">{t("party.costPer", {v: money(cost, locale())})}</span>
+      <span className={"chip " + (ct.open.length ? "st-pending" : "st-yes")}>{t("party.received", {a: money(ct.received, locale()), b: money(ct.total, locale())})}</span>
+      <span className="chip">{t("party.paidN", {n: ct.paidN, m: tot.going})}</span></div> : null}
     {canEdit && open && <div className="party-bar"><span className="sub">{t(tot.waiting.length ? "party.waHint" : "party.waHintAll")}</span>
       <a className="btn sm wa" href={waLink(msg)} target="_blank" rel="noopener"><Icon name="whatsapp" sm/> {t("group.waAll")}</a></div>}
     {/* Três grupos (Vão, Não vão, Sem resposta); em cada linha: foto, nome (acompanhantes embaixo), quantas pessoas e o lápis do líder, sempre nas mesmas colunas. */}
@@ -785,6 +791,9 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
           <span className="party-count">{n > 0 && <><b>{n}</b> <small>{tn("group.people", n).replace(/^\d+\s*/, "")}</small></>}</span>
           {canEdit && open && m !== me ? <button type="button" className={"btn sm party-pen " + (editing === m ? "primary" : "soft")} aria-label={editing === m ? t("party.closeEdit") : t("party.markFor", {name: personName(m)})} aria-expanded={editing === m} onClick={() => setEditing(editing === m ? "" : m)}><Icon name={editing === m ? "x" : "edit"} sm/></button> : <span className="party-pen-gap" aria-hidden="true"/>}
           {/* Os nomes ocupam a largura do nome e das pessoas juntos e quebram em quantas linhas precisarem: nenhum fica escondido. */}
+          {cost && r?.going ? <span className="party-pay">
+            <span className={"chip " + (isPaid(m) ? "st-yes" : "st-pending")}>{isPaid(m) ? t("party.paid") : t("party.owes", {v: money(owedBy(cost, r), locale())})}</span>
+            {leader && open && <button type="button" className="btn sm soft" aria-busy={busy === "paid" + m} disabled={busy !== ""} aria-label={t(isPaid(m) ? "party.markUnpaid" : "party.markPaid", {name: personName(m)})} onClick={togglePaid(m)}>{busy === "paid" + m ? <Spin/> : <Icon name={isPaid(m) ? "x" : "check"} sm/>} {t(isPaid(m) ? "party.unpaid" : "party.paid")}</button>}</span> : null}
           {r?.going && r.extras > 0 && <span className="party-guest-names"><Icon name="users" sm/> <span>{new Intl.ListFormat(locale(), {type: "conjunction"}).format(named)}</span></span>}
           {editing === m && <RsvpEditor who={m} row={r} cap={cap} busy={busy} save={save} clear={clear(m)} hint={t("party.replyFor", {name: personName(m)})}/>}</li>;
       })];

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { t, tn } from "../lib/i18n";
 import { useGroups, saveEvent, addGuest, personName, outMark, isActive, type RosterInput } from "../lib/groups";
 import { useAuth, validEmail, listAllowed, type Allowed } from "../lib/cloud";
-import { deadlineOf, EXTRAS_MAX } from "../lib/rsvp";
+import { deadlineOf, parseCost, EXTRAS_MAX } from "../lib/rsvp";
 import { warningsFor, rehearsalStanding, monthLoad, weekly, dayKey, rosterByPerson, soundOnly, type EventKind, type GEvent } from "../lib/calendar";
 import { reduced } from "../lib/util";
 import { sanitizeUrl } from "../lib/core";
@@ -46,13 +46,15 @@ export function EventDialog({id, day}: DialogProps["event"]){
   const [weeks, setWeeks] = useState("1");
   // Confraternização: até quando responder (dia) e quantos acompanhantes cada um pode levar ("" = sem limite).
   const [until, setUntil] = useState(ev?.rsvp_until ? dayKey(new Date(ev.rsvp_until)) : ""), [cap, setCap] = useState(ev?.max_extras == null ? "" : String(ev.max_extras));
+  // Confraternização: valor por pessoa do rateio ("" = sem rateio).
+  const [cost, setCost] = useState(ev?.cost_per_person == null ? "" : String(ev.cost_per_person).replace(".", ","));
   // Uma linha por pessoa, com as funções dela neste evento; ao salvar vira uma linha por função.
   const [roster, setRoster] = useState<Row[]>(() => ev ? byName(rosterByPerson(g.roster.filter(r => r.event_id === ev.id)).map(p => ({email: p.email, roles: p.roles}))) : []);
   // Confraternização: quem o líder tirou da lista de convidados (por padrão todo membro ativo é convidado).
   const [out, setOut] = useState<string[]>(() => ev ? g.skips.filter(s => s.event_id === ev.id).map(s => s.email) : []);
   const [busy, setBusy] = useState(false), [inviting, setInviting] = useState(false);
   // Alterado = diferente de quando abriu (voltar ao que era não conta). done: salvou ou cancelou.
-  const snap = () => JSON.stringify([kind, title, date, time, call, place, placeUrl, notes, setlist, url, weeks, roster, until, cap, out]);
+  const snap = () => JSON.stringify([kind, title, date, time, call, place, placeUrl, notes, setlist, url, weeks, roster, until, cap, cost, out]);
   const start = useRef<string | null>(null); if(start.current === null) start.current = snap();
   const done = useRef(false), dirty = () => !done.current && snap() !== start.current;
   const form = useRef<HTMLFormElement>(null), rosterEnd = useRef<HTMLDivElement>(null);
@@ -81,13 +83,14 @@ export function EventDialog({id, day}: DialogProps["event"]){
     // Link preenchido mas que não é endereço válido: avisa no campo em vez de gravar errado.
     const party = kind === "party";
     if(party && until && date && until > date) return toast(t("party.untilBad"));
+    if(party && cost.trim() && parseCost(cost) === null){ document.getElementById("event-cost")?.focus(); return toast(t("party.costBad")); }
     const link = !party && url.trim() ? sanitizeUrl(url) : "";
     if(!party && url.trim() && !link){ setUrlBad(true); document.getElementById("event-url")?.focus(); return; }
     const mapLink = placeUrl.trim() ? sanitizeUrl(placeUrl) : "";
     if(placeUrl.trim() && !mapLink){ setPlaceBad(true); document.getElementById("event-place-url")?.focus(); return; }
     setBusy(true);
     const callAt = call ? at(date, call) : null;
-    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), place_url: mapLink, notes: notes.trim(), setlist_id: party ? null : setlist || null, setlist_url: link, ...(party ? {rsvp_until: deadlineOf(until), max_extras: cap === "" ? null : +cap} : {})};
+    const input = {kind, title: title.trim().slice(0, 80), starts_at: starts.toISOString(), call_at: callAt ? callAt.toISOString() : null, place: place.trim(), place_url: mapLink, notes: notes.trim(), setlist_id: party ? null : setlist || null, setlist_url: link, ...(party ? {rsvp_until: deadlineOf(until), max_extras: cap === "" ? null : +cap, cost_per_person: parseCost(cost)} : {})};
     const n = id || party ? 1 : +weeks;
     const dates = n > 1 ? weekly(starts, n).map((s, i) => ({starts_at: s.toISOString(), call_at: callAt ? new Date(callAt.getFullYear(), callAt.getMonth(), callAt.getDate() + 7 * i, callAt.getHours(), callAt.getMinutes()).toISOString() : null})) : undefined;
     const rows: RosterInput[] = party ? [] : roster.filter(r => r.email).flatMap(r => r.roles.length ? r.roles.map(role => ({email: r.email, role})) : [{email: r.email, role: ""}]);
@@ -122,6 +125,8 @@ export function EventDialog({id, day}: DialogProps["event"]){
           <label className="field"><span>{t("party.capLabel")}</span><input className="input" id="event-cap" inputMode="numeric" autoComplete="off" maxLength={2} placeholder={t("party.capNone")} value={cap}
             onChange={e => { const d = e.target.value.replace(/\D/g, "").slice(0, 2); setCap(d === "" ? "" : String(Math.min(+d, EXTRAS_MAX))); }}/></label>
         </div>}
+        {kind === "party" && <label className="field"><span>{t("party.costLabel")}</span><input className="input" id="event-cost" inputMode="decimal" autoComplete="off" maxLength={9} placeholder={t("party.costPh")} value={cost}
+          onChange={e => setCost(e.target.value.replace(/[^\d,.]/g, ""))}/><small className="sub">{t("party.costHelp")}</small></label>}
         {/* Repertório e Repetir lado a lado (empilham no celular). */}
         {kind !== "party" && <><div className="event-pair">
           <label className="field"><span>{t("group.setlist")}</span><Select id="event-setlist" value={setlist} onChange={setSetlist}
