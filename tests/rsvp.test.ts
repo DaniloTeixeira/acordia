@@ -1,7 +1,7 @@
 // Confraternização: totais de quem vai e dos acompanhantes.
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { rsvpTotals, cleanExtras, rsvpClosed, deadlineOf, extrasCap, namesOf, cleanNames, type RsvpRow } from "../src/lib/rsvp";
+import { rsvpTotals, cleanExtras, rsvpClosed, deadlineOf, extrasCap, namesOf, cleanNames, parseCost, owedBy, costTotals, type RsvpRow } from "../src/lib/rsvp";
 
 const row = (email: string, going: boolean, extras: number, event_id = "e1"): RsvpRow => ({event_id, email, going, extras});
 
@@ -58,4 +58,16 @@ test("convidados: por padrão todos; quem o líder tirou sai, só deste evento",
   const skips = [{event_id: "e1", email: "b@x.com"}, {event_id: "e2", email: "a@x.com"}];
   assert.deepEqual(invitedOf(["a@x.com", "b@x.com"], skips, "e1"), ["a@x.com"]);
   assert.deepEqual(invitedOf(["a@x.com", "b@x.com"], [], "e1"), ["a@x.com", "b@x.com"]);
+});
+
+test("valor do rateio aceita vírgula, ponto e R$; inválido vira null", () => {
+  assert.equal(parseCost("45"), 45); assert.equal(parseCost("45,5"), 45.5); assert.equal(parseCost("R$ 1.250,00"), 1250);
+  assert.equal(parseCost(""), null); assert.equal(parseCost("0"), null);
+});
+
+test("rateio: cada um paga por si e pelos acompanhantes; mostra recebido e quem falta", () => {
+  const rows = [row("a@x.com", true, 2), row("b@x.com", true, 0), row("c@x.com", false, 3)];
+  assert.equal(owedBy(30, rows[0]), 90); assert.equal(owedBy(30, rows[2]), 0); assert.equal(owedBy(null, rows[0]), 0);
+  const c = costTotals(rows, [{event_id: "e1", email: "a@x.com"}], 30, "e1", ["a@x.com", "b@x.com", "c@x.com"]);
+  assert.deepEqual({total: c.total, received: c.received, open: c.open, paidN: c.paidN}, {total: 120, received: 90, open: ["b@x.com"], paidN: 1});
 });
