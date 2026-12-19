@@ -8602,6 +8602,8 @@ dialog.ear-dlg {
 .party-guest-names { grid-column: 2 / 4; display: flex; align-items: flex-start; gap: 6px; font-size: 0.85rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
 .party-guest-names .i { flex: none; margin-top: 2px; }
 .party-pay { grid-column: 2 / 4; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.party-list .party-payform { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 12px; }
+.party-payform .field { margin: 0; flex: 1 1 140px; max-width: 200px; }
 .party-count { text-align: left; white-space: nowrap; color: var(--muted); }
 .party-count b { font-size: 1.1rem; color: var(--ink); }
 .party-row.no .party-name, .party-row.wait .party-name { font-weight: 500; }

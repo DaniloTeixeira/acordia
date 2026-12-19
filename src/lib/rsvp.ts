@@ -31,7 +31,8 @@ export function rsvpTotals(rows: RsvpRow[], eventId: string, members: string[]){
 }
 
 // Rateio: valor por pessoa do evento. Quem vai paga por si e por cada acompanhante; o líder marca quem já pagou.
-export interface PaidRow { event_id: string; email: string }
+// amount vazio = pagou o valor todo; com número, é quanto o líder anotou (parcial ou a mais).
+export interface PaidRow { event_id: string; email: string; amount?: number | null }
 // Texto digitado ("45", "45,50", "R$ 45.5") vira número com 2 casas; vazio ou inválido vira null (sem rateio).
 export function parseCost(v: string){
   const s = v.replace(/[^\d,.]/g, "").replace(/\.(?=.*[.,])/g, "").replace(",", "."), n = Math.round(parseFloat(s) * 100) / 100;
@@ -39,12 +40,17 @@ export function parseCost(v: string){
 }
 // Quanto esta resposta deve (quem não vai não deve nada).
 export const owedBy = (cost: number | null | undefined, r?: Pick<RsvpRow, "going" | "extras">) => cost && r?.going ? Math.round(cost * (1 + cleanExtras(r.extras)) * 100) / 100 : 0;
-// Totais do rateio entre quem vai: previsto, já recebido e quem ainda não pagou.
+// Quanto esta pessoa já pagou: sem registro é 0; registro sem valor é o devido inteiro.
+export const paidOf = (cost: number | null | undefined, r: Pick<RsvpRow, "going" | "extras"> | undefined, row?: Pick<PaidRow, "amount">) => row ? (row.amount ?? owedBy(cost, r)) : 0;
+// Situação do pagamento de uma pessoa: tudo pago, parcial ou nada.
+export const payState = (owed: number, paid: number) => paid <= 0 ? "none" as const : paid >= owed ? "full" as const : "part" as const;
+// Totais do rateio entre quem vai: previsto, já recebido e quem ainda não pagou tudo.
 export function costTotals(rows: RsvpRow[], paid: PaidRow[], cost: number | null | undefined, eventId: string, members: string[]){
   const going = rows.filter(r => r.event_id === eventId && r.going && members.includes(r.email));
-  const isPaid = (e: string) => paid.some(p => p.event_id === eventId && p.email === e);
-  const sum = (l: RsvpRow[]) => Math.round(l.reduce((s, r) => s + owedBy(cost, r), 0) * 100) / 100;
-  return {total: sum(going), received: sum(going.filter(r => isPaid(r.email))), open: going.filter(r => !isPaid(r.email)).map(r => r.email), paidN: going.filter(r => isPaid(r.email)).length};
+  const got = (r: RsvpRow) => paidOf(cost, r, paid.find(p => p.event_id === eventId && p.email === r.email));
+  const full = (r: RsvpRow) => payState(owedBy(cost, r), got(r)) === "full";
+  return {total: Math.round(going.reduce((s, r) => s + owedBy(cost, r), 0) * 100) / 100, received: Math.round(going.reduce((s, r) => s + got(r), 0) * 100) / 100,
+    open: going.filter(r => !full(r)).map(r => r.email), paidN: going.filter(full).length};
 }
 // Valor em reais no idioma de quem olha.
 export const money = (n: number, loc = "pt-BR") => new Intl.NumberFormat(loc, {style: "currency", currency: "BRL"}).format(n);
