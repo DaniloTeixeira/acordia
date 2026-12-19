@@ -161,7 +161,8 @@ export function loadGroups(gid?: string): Promise<void> {
         const sk = await cloud.from("event_skip").select("event_id,email").in("event_id", pids);
         skips = sk.error ? useGroups.getState().skips.filter(x => pids.includes(x.event_id)) : sk.data as SkipRow[];
         // Quem já pagou o rateio. Banco ainda sem a tabela: ninguém consta como pago.
-        const pd = await cloud.from("event_paid").select("event_id,email").in("event_id", pids);
+        const pd = await cloud.from("event_paid").select("event_id,email,amount").in("event_id", pids)
+          .then(r => r.error ? cloud.from("event_paid").select("event_id,email").in("event_id", pids) : r);
         paid = pd.error ? useGroups.getState().paid.filter(x => pids.includes(x.event_id)) : pd.data as PaidRow[];
       }
       // Extensão vocal de cada um (perfil). Banco ainda sem as colunas (antes da migração subir): segue sem ela.
@@ -452,10 +453,14 @@ export const setRsvp = (eventId: string, who: string, going: boolean, names: str
   if(!r.error || who || !/set_rsvp|function/i.test(r.error.message || "")) return r;
   return cloud.rpc("set_my_rsvp", {eid: eventId, going_: going, extras_: going ? cleanNames(names).length : 0});
 });
-// Líder marca (ou desmarca) que a pessoa já pagou o rateio.
-export const setPaid = (eventId: string, email: string, on: boolean) => on
-  ? run(() => cloud.from("event_paid").upsert({event_id: eventId, email}))
-  : run(() => cloud.from("event_paid").delete().eq("event_id", eventId).eq("email", email));
+// Líder anota quanto a pessoa pagou do rateio (amount vazio = o valor todo) ou apaga o pagamento (amount false).
+// Banco ainda sem a coluna amount: grava só "pagou tudo".
+export const setPaid = (eventId: string, email: string, amount: number | null | false) => amount === false
+  ? run(() => cloud.from("event_paid").delete().eq("event_id", eventId).eq("email", email))
+  : run(async () => {
+    const r = await cloud.from("event_paid").upsert({event_id: eventId, email, amount});
+    return r.error && amount === null ? cloud.from("event_paid").upsert({event_id: eventId, email}) : r;
+  });
 export const clearRsvp = (eventId: string, email: string) => run(() => cloud.from("event_rsvp").delete().eq("event_id", eventId).eq("email", email));
 export const setUnavailable = (day: string, on: boolean, note = "") => on
   ? run(() => cloud.from("unavailable").upsert({email: myEmail(), day, note: note.slice(0, 120)}))

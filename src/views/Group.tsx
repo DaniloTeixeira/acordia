@@ -3,7 +3,7 @@
 // Os dados vêm de lib/groups (nuvem) e as regras sem rede de lib/calendar.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isGuest, guestDay } from "../lib/guests";
-import { rsvpTotals, costTotals, owedBy, money, invitedOf, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
+import { rsvpTotals, costTotals, owedBy, paidOf, payState, parseCost, money, invitedOf, rsvpClosed, extrasCap, namesOf, cleanNames, EXTRAS_MAX, type RsvpRow } from "../lib/rsvp";
 import { t, tn, locale } from "../lib/i18n";
 import * as store from "../lib/store";
 import { useAuth, validEmail, listAllowed, initials, setPersonInfo, setAllowedInfo, type Allowed } from "../lib/cloud";
@@ -750,13 +750,24 @@ function RsvpEditor({who, row, cap, busy, save, clear, hint}: {hint?: string; wh
     </div>}
   </div>;
 }
+// Líder informa quanto a pessoa pagou (começa no valor já anotado ou no devido). "Limpar" apaga o pagamento.
+function PayEditor({owed, row, busy, save, clear}: {owed: number; row?: {amount?: number | null}; busy: boolean; save: (a: number) => void; clear: () => void}){
+  const start = row ? (row.amount ?? owed) : owed, [v, setV] = useState(String(start).replace(".", ","));
+  const go = () => { const n = parseCost(v); if(n === null) return toast(t("party.costBad")); save(n); };
+  return <form className="party-edit party-payform" onSubmit={ev => { ev.preventDefault(); go(); }}>
+    <label className="field"><span>{t("party.payLabel", {v: money(owed, locale())})}</span><input className="input" inputMode="decimal" autoComplete="off" maxLength={9} value={v} autoFocus onChange={ev => setV(ev.target.value.replace(/[^\d,.]/g, ""))}/></label>
+    <div className="party-btns"><button type="submit" className="btn primary sm" aria-busy={busy} disabled={busy}>{busy && <Spin/>}{t("common.save")}</button>
+      {row && <button type="button" className="btn soft sm" disabled={busy} onClick={clear}>{t("party.payClear")}</button>}</div>
+  </form>;
+}
 function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: boolean; act: (key: string, fn: () => Promise<boolean>, ok?: string) => Promise<unknown>}){
-  const g = useGroups(), me = useAuth(s => s.email), [busy, setBusy] = useState(""), [editing, setEditing] = useState("");
+  const g = useGroups(), me = useAuth(s => s.email), [busy, setBusy] = useState(""), [editing, setEditing] = useState(""), [paying, setPaying] = useState("");
   const names = invitedOf(g.members.filter(isActive).map(m => m.email), g.skips, e.id), tot = rsvpTotals(g.rsvp, e.id, names), cap = extrasCap(e), closed = rsvpClosed(e);
   const rowOf = (m: string) => g.rsvp.find(r => r.event_id === e.id && r.email === m);
-  // Rateio: só o líder (ou admin do app) marca quem pagou; os outros só veem.
-  const cost = e.cost_per_person, ct = costTotals(g.rsvp, g.paid, cost, e.id, names), isPaid = (m: string) => g.paid.some(p => p.event_id === e.id && p.email === m), leader = amGroupLeader();
-  const togglePaid = (m: string) => async () => { if(busy) return; setBusy("paid" + m); await act("paid" + m, () => setPaid(e.id, m, !isPaid(m))); setBusy(""); };
+  // Rateio: só o líder (ou admin do app) marca quem pagou; os outros só veem. Vale também depois do evento (é quando se cobra).
+  const cost = e.cost_per_person, ct = costTotals(g.rsvp, g.paid, cost, e.id, names), paidRow = (m: string) => g.paid.find(p => p.event_id === e.id && p.email === m), leader = amGroupLeader();
+  // amount: número = quanto pagou; null = o valor todo; false = apaga o pagamento. Valor igual ao devido é guardado como "tudo".
+  const pay = (m: string, amount: number | null | false) => async () => { if(busy) return; setBusy("paid" + m); const ok = await act("paid" + m, () => setPaid(e.id, m, amount)); setBusy(""); if(ok !== false) setPaying(""); };
   const save: RsvpSave = async (key, who, going, ns) => { if(busy) return; setBusy(key); await act(key, () => setRsvp(e.id, who, going, ns)); setBusy(""); };
   const clear = (m: string) => async () => { setBusy("clear" + m); await act("clear" + m, () => clearRsvp(e.id, m)); setBusy(""); setEditing(""); };
   const byName = (a: string, b: string) => personName(a).localeCompare(personName(b), locale(), {sensitivity: "base"});
@@ -791,9 +802,15 @@ function PartyRsvp({e, open, canEdit, act}: {e: GEvent; open: boolean; canEdit: 
           <span className="party-count">{n > 0 && <><b>{n}</b> <small>{tn("group.people", n).replace(/^\d+\s*/, "")}</small></>}</span>
           {canEdit && open && m !== me ? <button type="button" className={"btn sm party-pen " + (editing === m ? "primary" : "soft")} aria-label={editing === m ? t("party.closeEdit") : t("party.markFor", {name: personName(m)})} aria-expanded={editing === m} onClick={() => setEditing(editing === m ? "" : m)}><Icon name={editing === m ? "x" : "edit"} sm/></button> : <span className="party-pen-gap" aria-hidden="true"/>}
           {/* Os nomes ocupam a largura do nome e das pessoas juntos e quebram em quantas linhas precisarem: nenhum fica escondido. */}
-          {cost && r?.going ? <span className="party-pay">
-            <span className={"chip " + (isPaid(m) ? "st-yes" : "st-pending")}>{isPaid(m) ? t("party.paid") : t("party.owes", {v: money(owedBy(cost, r), locale())})}</span>
-            {leader && open && <button type="button" className="btn sm soft" aria-busy={busy === "paid" + m} disabled={busy !== ""} aria-label={t(isPaid(m) ? "party.markUnpaid" : "party.markPaid", {name: personName(m)})} onClick={togglePaid(m)}>{busy === "paid" + m ? <Spin/> : <Icon name={isPaid(m) ? "x" : "check"} sm/>} {t(isPaid(m) ? "party.unpaid" : "party.paid")}</button>}</span> : null}
+          {cost && r?.going ? (() => {
+            const owed = owedBy(cost, r), got = paidOf(cost, r, paidRow(m)), st = payState(owed, got);
+            return <span className="party-pay">
+              <span className={"chip " + (st === "full" ? "st-yes" : st === "part" ? "st-pending" : "")}>{st === "full" ? t(got > owed ? "party.paidAmt" : "party.paid", {v: money(got, locale())}) : st === "part" ? t("party.partial", {a: money(got, locale()), b: money(owed, locale())}) : t("party.owes", {v: money(owed, locale())})}</span>
+              {leader && st !== "full" && <button type="button" className="btn sm soft" aria-busy={busy === "paid" + m} disabled={busy !== ""} aria-label={t("party.markPaid", {name: personName(m)})} onClick={pay(m, null)}>{busy === "paid" + m ? <Spin/> : <Icon name="check" sm/>} {t("party.paid")}</button>}
+              {leader && <button type="button" className={"btn sm " + (paying === m ? "primary" : "soft")} disabled={busy !== ""} aria-expanded={paying === m} aria-label={paying === m ? t("party.closeEdit") : t("party.payEdit", {name: personName(m)})} onClick={() => setPaying(paying === m ? "" : m)}><Icon name={paying === m ? "x" : "edit"} sm/></button>}
+            </span>;
+          })() : null}
+          {leader && cost && r?.going && paying === m && <PayEditor key={m} owed={owedBy(cost, r)} row={paidRow(m)} busy={busy === "paid" + m} save={a => pay(m, a === owedBy(cost, r) ? null : a)()} clear={pay(m, false)}/>}
           {r?.going && r.extras > 0 && <span className="party-guest-names"><Icon name="users" sm/> <span>{new Intl.ListFormat(locale(), {type: "conjunction"}).format(named)}</span></span>}
           {editing === m && <RsvpEditor who={m} row={r} cap={cap} busy={busy} save={save} clear={clear(m)} hint={t("party.replyFor", {name: personName(m)})}/>}</li>;
       })];
